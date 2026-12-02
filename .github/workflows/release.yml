@@ -23,7 +23,7 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps
 
       - name: Generate native Android project (Expo prebuild)
         run: npx expo prebuild --platform android --non-interactive
