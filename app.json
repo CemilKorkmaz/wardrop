@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Wardrop",
+    "slug": "wardrop",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "backgroundColor": "#FAF7F6",
+      "resizeMode": "contain"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Kıyafetlerin barkodlarını okutman için kamera izni gerekiyor."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Dolabına kıyafet eklemek için fotoğraflara erişim izni gerekiyor.",
+          "cameraPermission": "Kıyafet fotoğrafı çekmek için kamera izni gerekiyor."
+        }
+      ]
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Kıyafetlerin barkodlarını okutman için kamera izni gerekiyor.",
+        "NSPhotoLibraryUsageDescription": "Dolabına kıyafet eklemek için fotoğraflara erişim izni gerekiyor."
+      }
+    },
+    "android": {
+      "package": "com.wardrop.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FAF7F6",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
