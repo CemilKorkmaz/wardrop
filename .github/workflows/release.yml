@@ -48,10 +48,12 @@ jobs:
           echo "RELEASE_STORE_PASSWORD=wardrop123" >> android/gradle.properties
           echo "RELEASE_KEY_ALIAS=wardrop" >> android/gradle.properties
           echo "RELEASE_KEY_PASSWORD=wardrop123" >> android/gradle.properties
+          echo "org.gradle.jvmargs=-Xmx4g" >> android/gradle.properties
+          echo "org.gradle.daemon=false" >> android/gradle.properties
 
       - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease --stacktrace --info
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
