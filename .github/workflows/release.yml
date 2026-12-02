@@ -1,0 +1,61 @@
+name: Build release APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Android release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate native Android project (Expo prebuild)
+        run: npx expo prebuild --platform android --non-interactive
+
+      - name: Install Java (JDK 17)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 17
+
+      - name: Create throwaway release keystore and Gradle signing properties
+        run: |
+          keytool -genkeypair -v \
+            -keystore upload-keystore.jks \
+            -alias wardrop \
+            -keyalg RSA -keysize 2048 \
+            -validity 10000 \
+            -storepass wardrop123 \
+            -keypass wardrop123 \
+            -dname "CN=Wardrop App"
+          echo "RELEASE_STOREFILE=$PWD/upload-keystore.jks" >> android/gradle.properties
+          echo "RELEASE_STORE_PASSWORD=wardrop123" >> android/gradle.properties
+          echo "RELEASE_KEY_ALIAS=wardrop" >> android/gradle.properties
+          echo "RELEASE_KEY_PASSWORD=wardrop123" >> android/gradle.properties
+
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wardrop-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
