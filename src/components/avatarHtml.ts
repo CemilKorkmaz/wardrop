@@ -1,6 +1,6 @@
-import type { AvatarGender, LookItem } from '../types';
+import type { AvatarGender, AvatarModel, LookItem } from '../types';
 
-type AvatarModels = Record<AvatarGender, string>;
+type AvatarModels = Record<AvatarModel, string>;
 
 export function buildAvatarHtml(
   threeSource: string,
@@ -8,10 +8,12 @@ export function buildAvatarHtml(
   initialLook: LookItem[],
   avatarColor: string,
   initialGender: AvatarGender = 'female',
+  initialModel: AvatarModel = initialGender,
 ) {
   const safeLook = JSON.stringify(initialLook).replace(/</g, '\\u003c');
   const safeColor = JSON.stringify(avatarColor);
   const safeGender = JSON.stringify(initialGender);
+  const safeModel = JSON.stringify(initialModel);
   const safeModels = JSON.stringify(models);
   return `<!doctype html>
 <html>
@@ -35,6 +37,7 @@ export function buildAvatarHtml(
   var look = ${safeLook};
   var avatarColor = ${safeColor};
   var avatarGender = ${safeGender};
+  var avatarModel = ${safeModel};
   var modelData = ${safeModels};
 
   var scene = new THREE.Scene();
@@ -120,40 +123,53 @@ export function buildAvatarHtml(
     });
   }
 
-  function decodeModel(gender, callback) {
-    if (models[gender]) { callback(models[gender]); return; }
-    if (modelLoading[gender]) { modelLoading[gender].push(callback); return; }
-    modelLoading[gender] = [callback];
+  function prepareMannequin(root) {
+    root.traverse(function(obj){
+      if (!obj.isMesh || !obj.material) return;
+      var materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+      materials.forEach(function(material){
+        material.color = new THREE.Color(0xd8c9c3);
+        material.roughness = 0.62;
+        material.metalness = 0.02;
+      });
+    });
+  }
+
+  function decodeModel(model, callback) {
+    if (models[model]) { callback(models[model]); return; }
+    if (modelLoading[model]) { modelLoading[model].push(callback); return; }
+    modelLoading[model] = [callback];
     try {
-      var binary = atob(modelData[gender]);
+      var binary = atob(modelData[model]);
       var bytes = new Uint8Array(binary.length);
       for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
       var loader = new THREE.GLTFLoader();
       loader.parse(bytes.buffer, '', function(gltf){
         var root = gltf.scene;
+        if (model === 'mannequin') prepareMannequin(root);
         markShadows(root);
-        // İki model de aynı iskelet ölçeğinde: ayak tabanı y=0, gövde merkezi x/z=0.
+        // Tüm modeller aynı sahnede: ayak tabanı y=0, gövde merkezi x/z=0.
         root.position.set(0, 0.008, 0);
-        models[gender] = root;
+        models[model] = root;
         collectDefaultParts(root);
-        var waiting = modelLoading[gender] || [];
-        modelLoading[gender] = null;
+        var waiting = modelLoading[model] || [];
+        modelLoading[model] = null;
         waiting.forEach(function(fn){ fn(root); });
       }, function(){
-        var waiting = modelLoading[gender] || [];
-        modelLoading[gender] = null;
+        var waiting = modelLoading[model] || [];
+        modelLoading[model] = null;
         waiting.forEach(function(fn){ fn(null); });
       });
     } catch (error) {
-      var waiting = modelLoading[gender] || [];
-      modelLoading[gender] = null;
+      var waiting = modelLoading[model] || [];
+      modelLoading[model] = null;
       waiting.forEach(function(fn){ fn(null); });
     }
   }
 
-  function showModel(gender) {
-    decodeModel(gender, function(root){
-      if (!root || gender !== avatarGender) return;
+  function showModel(model) {
+    decodeModel(model, function(root){
+      if (!root || model !== avatarModel) return;
       if (currentModel) modelRoot.remove(currentModel);
       currentModel = root;
       modelRoot.add(root);
@@ -311,6 +327,11 @@ export function buildAvatarHtml(
   }
 
   function setUnderlayers(topHidden, bottomHidden) {
+    // Mankenin gövdesi zaten nötr ve kapalı; insan avatarındaki iç giyim katmanına gerek yok.
+    if (avatarModel === 'mannequin') {
+      underlayers.visible = false;
+      return;
+    }
     buildUnderlayers();
     underlayers.visible = true;
     if (underTop) underTop.visible = topHidden;
@@ -321,33 +342,71 @@ export function buildAvatarHtml(
     return item.color || '#C8A2A0';
   }
 
+  function isMannequin() {
+    return avatarModel === 'mannequin';
+  }
+
+  function fit() {
+    if (isMannequin()) {
+      return {
+        topRadius: 0.205, bottomRadius: 0.235, topHeight: 0.48, topY: 1.21,
+        layerTopRadius: 0.225, layerBottomRadius: 0.25, layerTopHeight: 0.55, layerTopY: 1.2,
+        sleeveRadius: 0.066, sleeveLength: 0.16, sleeveX: 0.215, sleeveY: 1.32, sleeveTilt: 0.12,
+        layerSleeveRadius: 0.076, layerSleeveLength: 0.32, layerSleeveX: 0.225, layerSleeveY: 1.17,
+        pantsX: 0.064, pantsTop: 0.106, pantsBottom: 0.056, pantsHeight: 0.85, pantsY: 0.5,
+        waistRadius: 0.19, waistY: 0.96,
+        skirtTop: 0.22, skirtBottom: 0.29, longSkirtBottom: 0.30,
+        shoeX: 0.057, shoeY: 0.06, shoeZ: 0.012,
+        neckRadius: 0.07, neckY: 1.47,
+        shoeScale: [0.62, 0.48, 1.25],
+      };
+    }
+    return {
+      topRadius: 0.231, bottomRadius: 0.185, topHeight: 0.5, topY: 1.205,
+      layerTopRadius: 0.244, layerBottomRadius: 0.201, layerTopHeight: 0.54, layerTopY: 1.215,
+      sleeveRadius: 0.07, sleeveLength: 0.16, sleeveX: 0.205, sleeveY: 1.33, sleeveTilt: 0.6,
+      layerSleeveRadius: 0.077, layerSleeveLength: 0.4, layerSleeveX: 0.265, layerSleeveY: 1.23,
+      pantsX: 0.125, pantsTop: 0.107, pantsBottom: 0.078, pantsHeight: 0.87, pantsY: 0.515,
+      waistRadius: 0.198, waistY: 0.975,
+      skirtTop: 0.194, skirtBottom: 0.27, longSkirtBottom: 0.285,
+      shoeX: 0.15, shoeY: 0.065, shoeZ: 0.065,
+      neckRadius: 0.102, neckY: 1.455,
+      shoeScale: [0.82, 0.56, 1.42],
+    };
+  }
+
   function addTop(item, texture, color, layer) {
     var front = materialFor(texture, color);
     var back = materialFor(null, color, { roughness:0.93 });
-    var topRadius = layer ? 0.244 : 0.231;
-    var bottomRadius = layer ? 0.201 : 0.185;
-    var height = layer ? 0.54 : 0.5;
-    var y = layer ? 1.215 : 1.205;
+    var f = fit();
+    var topRadius = layer ? f.layerTopRadius : f.topRadius;
+    var bottomRadius = layer ? f.layerBottomRadius : f.bottomRadius;
+    var height = layer ? f.layerTopHeight : f.topHeight;
+    var y = layer ? f.layerTopY : f.topY;
     curvedPanel(clothes, {
       radiusTop:topRadius, radiusBottom:bottomRadius, height:height,
       x:0, y:y, z:0, zScale:0.7, frontMaterial:front, backMaterial:back,
     });
-    var sleeveRadius = layer ? 0.077 : 0.07;
+    var sleeveRadius = layer ? f.layerSleeveRadius : f.sleeveRadius;
+    var sleeveLength = layer ? f.layerSleeveLength : f.sleeveLength;
     [-1, 1].forEach(function(side){
       var sleeve = new THREE.Mesh(
-        new THREE.CapsuleGeometry(sleeveRadius, layer ? 0.4 : 0.16, 8, 18),
+        new THREE.CapsuleGeometry(sleeveRadius, sleeveLength, 8, 18),
         materialFor(null, color, { roughness:0.93 })
       );
-      // Kol, omuzdan dirseğe yaklaşık 35° açıyla iner.
-      sleeve.position.set(side * (layer ? 0.265 : 0.205), layer ? 1.23 : 1.33, -0.012);
-      sleeve.rotation.z = side * -0.6;
+      sleeve.position.set(
+        side * (layer ? f.layerSleeveX : f.sleeveX),
+        layer ? f.layerSleeveY : f.sleeveY,
+        -0.012
+      );
+      sleeve.rotation.z = side * -f.sleeveTilt;
       sleeve.scale.z = 0.86;
       sleeve.castShadow = true;
       clothes.add(sleeve);
     });
     ring(clothes, bottomRadius + 0.005, 0.011, color, 0, y - height / 2 + 0.008, 0, 0.7);
     if (!layer) {
-      var neck = ring(clothes, 0.102, 0.009, color, 0, 1.455, 0, 0.82);
+      var neck = ring(clothes, f.neckRadius, 0.009, color, 0, f.neckY, 0, 0.82);
       neck.rotation.x = Math.PI / 2.35;
     }
   }
@@ -363,47 +422,49 @@ export function buildAvatarHtml(
   }
 
   function addPants(item, texture, color) {
+    var f = fit();
     [-1, 1].forEach(function(side){
       var half = croppedTexture(texture, side < 0 ? 0 : 0.5, 0, 0.5, 1);
       var front = materialFor(half, color);
       var back = materialFor(null, color, { roughness:0.94 });
       var group = new THREE.Group();
-      group.position.x = side * 0.125;
-      group.rotation.z = side * 0.07;
+      group.position.x = side * f.pantsX;
+      group.rotation.z = side * (isMannequin() ? 0.025 : 0.07);
       curvedPanel(group, {
-        radiusTop:0.107, radiusBottom:0.078, height:0.87,
-        x:0, y:0.515, z:0, zScale:0.84,
+        radiusTop:f.pantsTop, radiusBottom:f.pantsBottom, height:f.pantsHeight,
+        x:0, y:f.pantsY, z:0, zScale:0.84,
         frontMaterial:front, backMaterial:back, arc:Math.PI * 0.78,
       });
       clothes.add(group);
     });
     var waist = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.198, 0.198, 0.14, 36, 1, true),
+      new THREE.CylinderGeometry(f.waistRadius, f.waistRadius, 0.14, 36, 1, true),
       materialFor(null, color, { roughness:0.94 })
     );
-    waist.position.y = 0.975;
+    waist.position.y = f.waistY;
     waist.scale.z = 0.7;
     waist.castShadow = true;
     clothes.add(waist);
-    ring(clothes, 0.197, 0.012, color, 0, 1.04, 0, 0.7);
+    ring(clothes, f.waistRadius - 0.001, 0.012, color, 0, f.waistY + 0.065, 0, 0.7);
   }
 
   function addSkirt(item, texture, color, long) {
+    var f = fit();
     var height = long ? 0.76 : 0.47;
     var y = long ? 0.625 : 0.775;
-    var bottomRadius = long ? 0.285 : 0.27;
+    var bottomRadius = long ? f.longSkirtBottom : f.skirtBottom;
     curvedPanel(clothes, {
-      radiusTop:0.194, radiusBottom:bottomRadius, height:height,
+      radiusTop:f.skirtTop, radiusBottom:bottomRadius, height:height,
       x:0, y:y, z:0, zScale:0.74,
       frontMaterial:materialFor(texture, color),
       backMaterial:materialFor(null, color, { roughness:0.94 }),
       arc:Math.PI * 0.8,
     });
     var waist = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.196, 0.196, 0.1, 32, 1, true),
+      new THREE.CylinderGeometry(f.skirtTop - 0.004, f.skirtTop - 0.004, 0.1, 32, 1, true),
       materialFor(null, color, { roughness:0.94 })
     );
-    waist.position.y = 1.0;
+    waist.position.y = isMannequin() ? 0.98 : 1.0;
     waist.scale.z = 0.7;
     clothes.add(waist);
     ring(clothes, bottomRadius - 0.003, 0.009, color, 0, y - height / 2 + 0.006, 0, 0.74);
@@ -418,13 +479,14 @@ export function buildAvatarHtml(
   }
 
   function addShoes(item, texture, color) {
+    var f = fit();
     [-1, 1].forEach(function(side){
       var shoe = new THREE.Mesh(
         new THREE.SphereGeometry(0.105, 24, 18),
         materialFor(null, color, { roughness:0.72 })
       );
-      shoe.position.set(side * 0.15, 0.065, 0.065);
-      shoe.scale.set(0.82, 0.56, 1.42);
+      shoe.position.set(side * f.shoeX, f.shoeY, f.shoeZ);
+      shoe.scale.set(f.shoeScale[0], f.shoeScale[1], f.shoeScale[2]);
       shoe.castShadow = true;
       clothes.add(shoe);
       if (texture) {
@@ -432,7 +494,7 @@ export function buildAvatarHtml(
           new THREE.PlaneGeometry(0.14, 0.13),
           new THREE.MeshStandardMaterial({ map:texture, transparent:true, alphaTest:0.08, side:THREE.DoubleSide, roughness:0.78 })
         );
-        patch.position.set(side * 0.15, 0.095, 0.205);
+        patch.position.set(side * f.shoeX, f.shoeY + 0.03, f.shoeZ + 0.14);
         patch.rotation.x = -0.35;
         clothes.add(patch);
       }
@@ -440,7 +502,7 @@ export function buildAvatarHtml(
         new THREE.BoxGeometry(0.14, 0.025, 0.25),
         new THREE.MeshStandardMaterial({ color:0xf3ede8, roughness:0.85 })
       );
-      sole.position.set(side * 0.15, 0.014, 0.075);
+      sole.position.set(side * f.shoeX, 0.014, f.shoeZ + 0.01);
       clothes.add(sole);
     });
   }
@@ -528,10 +590,17 @@ export function buildAvatarHtml(
     avatarColor = color;
   };
 
+  window.setModel = function(model) {
+    if (model !== 'female' && model !== 'male' && model !== 'mannequin') return;
+    if (model === avatarModel && currentModel) return;
+    avatarModel = model;
+    if (model !== 'mannequin') avatarGender = model;
+    showModel(model);
+  };
+
   window.setGender = function(gender) {
-    if (gender !== 'female' && gender !== 'male' || gender === avatarGender && currentModel) return;
-    avatarGender = gender;
-    showModel(gender);
+    if (gender !== 'female' && gender !== 'male') return;
+    window.setModel(gender);
   };
 
   window.resetView = function(){ targetRotation = 0; };
@@ -566,13 +635,14 @@ export function buildAvatarHtml(
   }
   window.addEventListener('resize', resize);
   resize();
-  showModel(avatarGender);
+  showModel(avatarModel);
 
   function receive(event){
     try {
       var data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
       if (data.type === 'look') window.setLook(data.look);
       if (data.type === 'avatar') window.setAvatar(data.color);
+      if (data.type === 'model') window.setModel(data.model);
       if (data.type === 'gender') window.setGender(data.gender);
       if (data.type === 'reset') window.resetView();
     } catch(e) {}

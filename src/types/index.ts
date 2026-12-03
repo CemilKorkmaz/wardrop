@@ -1,6 +1,7 @@
 export type Category = 'top' | 'bottom' | 'dress' | 'outerwear' | 'shoes' | 'bag' | 'accessory';
 export type ItemSource = 'photo' | 'gallery' | 'barcode' | 'link' | 'demo';
 export type AvatarGender = 'female' | 'male';
+export type AvatarModel = AvatarGender | 'mannequin';
 
 export interface Profile {
   id: string;

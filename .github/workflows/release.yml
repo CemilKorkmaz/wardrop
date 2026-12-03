@@ -62,10 +62,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v1.0.2
-          name: Wardrop v1.0.2
+          tag_name: v1.0.3
+          name: Wardrop v1.0.3
           body: |
-            Wardrop dijital dolap uygulaması — avatar ve kombin düzeltmesi.
+            Wardrop dijital dolap uygulaması — Kombin mankeni ve avatar düzeltmeleri.
 
             Kurulum:
             1. app-release.apk dosyasını indirin
@@ -73,10 +73,12 @@ jobs:
             3. Ayarlar > Güvenlik/Gizlilik > 'Bilinmeyen kaynaklardan kurulum' iznini etkinleştirin
 
             Yenilikler:
-            - Daha gerçekçi kadın ve erkek 3B avatarlar
+            - Kombin ekranına kadın ve erkek avatarlarına ek olarak "Manken" görünümü eklendi
+            - Yüklenen Mannequin_female.FBX modeli optimize edilerek çevrimdışı 3B manken olarak kullanıldı
+            - Manken gövdesine uygun üst giyim, alt giyim, elbise ve ayakkabı ölçüleri
+            - Daha gerçekçi kadın ve erkek 3B avatarlar korundu
             - Kombin parçalarının fotoğraf olarak üst üste binmesi yerine avatarın üzerine giydirilmesi
             - Orta "+" düğmesinin çökmeden doğrudan parça ekleme ekranını açması
-            - Kıyafet kenarlarının daha yumuşak ve temiz ayıklanması
 
             Ayrıca:
             - Kıyafet ve ayakkabı ekleme (fotoğraf, galeri, barkod, mağaza bağlantısı)
@@ -85,7 +87,7 @@ jobs:
             - Kayıtlı kombinler ve profil yönetimi
             - Misafir modu (hesap açmadan keşfet)
 
-            Not: Test/debug imzasıyla oluşturulmuştur.
+            Not: Test/debug imzasıyla oluşturulmuştur. İmza farkı nedeniyle eski sürümün üzerine kurulamayabilir; önce eski Wardrop sürümünü kaldırın.
           files: android/app/build/outputs/apk/release/app-release.apk
           draft: false
           prerelease: false

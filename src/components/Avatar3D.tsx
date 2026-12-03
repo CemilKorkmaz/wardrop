@@ -3,7 +3,7 @@ import { Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { buildAvatarHtml } from './avatarHtml';
 import { colors } from '../theme';
-import type { AvatarGender, LookItem } from '../types';
+import type { AvatarGender, AvatarModel, LookItem } from '../types';
 import type { WebViewProps } from 'react-native-webview';
 import threeSource from '../assets/threeSource';
 import { AVATAR_MODELS } from '../assets/avatarModels';
@@ -12,18 +12,19 @@ interface Props {
   look: LookItem[];
   avatarColor?: string;
   gender?: AvatarGender;
+  model?: AvatarModel;
   style?: StyleProp<ViewStyle>;
 }
 
-export default function Avatar3D({ look, avatarColor = '#D7A69E', gender = 'female', style }: Props) {
+export default function Avatar3D({ look, avatarColor = '#D7A69E', gender = 'female', model, style }: Props) {
   const webRef = useRef<WebView | null>(null);
   const frameRef = useRef<any>(null);
   const setWebRef = useCallback((node: WebView | null) => {
     webRef.current = node;
   }, []);
-  const initial = useRef({ look, avatarColor, gender });
+  const initial = useRef({ look, avatarColor, gender, model });
   const html = useMemo(
-    () => buildAvatarHtml(threeSource, AVATAR_MODELS, initial.current.look, initial.current.avatarColor, initial.current.gender),
+    () => buildAvatarHtml(threeSource, AVATAR_MODELS, initial.current.look, initial.current.avatarColor, initial.current.gender, initial.current.model ?? initial.current.gender),
     [],
   );
   const lookKey = JSON.stringify(look);
@@ -44,21 +45,22 @@ export default function Avatar3D({ look, avatarColor = '#D7A69E', gender = 'fema
     }
   }, [avatarColor]);
 
+  const activeModel = model ?? gender;
   useEffect(() => {
     if (Platform.OS === 'web') {
-      frameRef.current?.contentWindow?.postMessage(JSON.stringify({ type: 'gender', gender }), '*');
+      frameRef.current?.contentWindow?.postMessage(JSON.stringify({ type: 'model', model: activeModel }), '*');
     } else {
-      webRef.current?.injectJavaScript(`window.setGender && window.setGender(${JSON.stringify(gender)}); true;`);
+      webRef.current?.injectJavaScript(`window.setModel && window.setModel(${JSON.stringify(activeModel)}); true;`);
     }
-  }, [gender]);
+  }, [activeModel]);
 
   function sendCurrent() {
     if (Platform.OS === 'web') {
       frameRef.current?.contentWindow?.postMessage(JSON.stringify({ type: 'look', look }), '*');
       frameRef.current?.contentWindow?.postMessage(JSON.stringify({ type: 'avatar', color: avatarColor }), '*');
-      frameRef.current?.contentWindow?.postMessage(JSON.stringify({ type: 'gender', gender }), '*');
+      frameRef.current?.contentWindow?.postMessage(JSON.stringify({ type: 'model', model: model ?? gender }), '*');
     } else {
-      webRef.current?.injectJavaScript(`window.setLook && window.setLook(${lookKey}); window.setAvatar && window.setAvatar(${JSON.stringify(avatarColor)}); window.setGender && window.setGender(${JSON.stringify(gender)}); true;`);
+      webRef.current?.injectJavaScript(`window.setLook && window.setLook(${lookKey}); window.setAvatar && window.setAvatar(${JSON.stringify(avatarColor)}); window.setModel && window.setModel(${JSON.stringify(model ?? gender)}); true;`);
     }
   }
 
