@@ -46,6 +46,9 @@ jobs:
             -keypass wardrop123 \
             -dname "CN=Wardrop App"
           cp upload-keystore.jks android/app/upload-keystore.jks
+          # Expo prebuild'in ürettiği gradle.properties dosyası yeni satırla
+          # bitmeyebilir. Mevcut son satırı bozmadan önce yeni satır ekle.
+          printf '\n' >> android/gradle.properties
           echo "org.gradle.jvmargs=-Xmx3g" >> android/gradle.properties
           echo "org.gradle.daemon=false" >> android/gradle.properties
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
