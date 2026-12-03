@@ -52,8 +52,17 @@ jobs:
       - name: Build release APK
         working-directory: android
         run: |
+          set +e
           set -o pipefail
           ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee build.log
+          EXIT=$?
+          if [ $EXIT -ne 0 ]; then
+            echo "::error::Gradle build failed with exit code $EXIT"
+            echo "::group::Gradle error tail"
+            tail -60 build.log
+            echo "::endgroup::"
+            exit $EXIT
+          fi
 
       - name: Create GitHub Release and upload APK
         uses: softprops/action-gh-release@v2
