@@ -78,8 +78,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v1.1.0
-          name: Wardrop v1.1.0
+          tag_name: v1.1.1
+          name: Wardrop v1.1.1
           body: |
             Wardrop dijital dolap uygulaması — cihaz üzerinde yapay zekâ ve OpenCV ile 2D sanal giydirme.
 
@@ -89,6 +89,9 @@ jobs:
             3. Ayarlar > Güvenlik/Gizlilik > 'Bilinmeyen kaynaklardan kurulum' iznini etkinleştirin
 
             Yenilikler:
+            - Release APK içinde manken görsellerinin "No content provider" hatasıyla açılamaması düzeltildi
+            - Mankenler native modülün içine gömülü yedek dosyalarla her durumda yükleniyor
+            - Daha temiz ve kadraja sığan kadın/erkek, ön/arka 2D manken görselleri
             - 3B manken yerine kadın ve erkek için iki boyutlu manken görünümü
             - Kıyafet fotoğrafından giysi segmentasyonu telefon üzerinde, ONNX Runtime ile
             - OpenCV ile giysi maskesi, vücut hatlarına mesh warp ve doğal gölge/kompozisyon

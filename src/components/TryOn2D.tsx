@@ -22,9 +22,21 @@ const MANNEQUINS: Record<AvatarGender, Record<TryOnView, number>> = {
 const SUPPORTED = new Set(['top', 'bottom', 'dress', 'outerwear']);
 
 async function mannequinUri(gender: AvatarGender, view: TryOnView) {
-  const asset = Asset.fromModule(MANNEQUINS[gender][view]);
-  if (!asset.localUri) await asset.downloadAsync();
-  return asset.localUri ?? asset.uri;
+  try {
+    const asset = Asset.fromModule(MANNEQUINS[gender][view]);
+    if (!asset.localUri) {
+      try {
+        await asset.downloadAsync();
+      } catch {
+        // Native taraf gender/view ile kendi gömülü manken yedeğini kullanır.
+      }
+    }
+    return asset.localUri ?? asset.uri ?? '';
+  } catch {
+    // Release asset çözümlemesi başarısız olsa bile native modül kendi
+    // paketindeki mankeni kullanabilsin.
+    return '';
+  }
 }
 
 export default function TryOn2D({
@@ -173,7 +185,7 @@ const styles = StyleSheet.create({
   wrap: { gap: 10 },
   stage: {
     width: '100%',
-    aspectRatio: 0.82,
+    aspectRatio: 0.58,
     borderRadius: radius.lg,
     overflow: 'hidden',
     backgroundColor: colors.surfaceWarm,

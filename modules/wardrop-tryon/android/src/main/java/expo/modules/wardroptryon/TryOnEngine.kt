@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.util.Log
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -152,10 +153,15 @@ class TryOnEngine(private val context: Context) {
     return env.createSession(bytes, options).also { session = it }
   }
 
-  fun compose(mannequinUri: String, inputs: List<GarmentInput>): Map<String, Any> {
+  fun compose(
+    mannequinUri: String,
+    inputs: List<GarmentInput>,
+    gender: String = "female",
+    view: String = "front",
+  ): Map<String, Any> {
     ensureOpenCv()
     val started = System.currentTimeMillis()
-    val baseBitmap = decodeBitmap(mannequinUri)
+    val baseBitmap = decodeMannequin(mannequinUri, gender, view)
     val base = Mat()
     Utils.bitmapToMat(baseBitmap, base)
     if (base.channels() == 3) Imgproc.cvtColor(base, base, Imgproc.COLOR_RGB2RGBA)
@@ -555,23 +561,35 @@ class TryOnEngine(private val context: Context) {
     return Imgcodecs.imwrite(file.absolutePath, image)
   }
 
-  private fun decodeBitmap(uri: String): Bitmap {
-    val bytes = when {
-      uri.startsWith("data:", ignoreCase = true) -> {
-        val base64 = uri.substringAfter(',', "")
-        if (base64.isEmpty()) throw IllegalArgumentException("Görsel verisi okunamadı.")
-        android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
-      }
-      else -> {
-        val parsed = Uri.parse(uri)
-        when (parsed.scheme?.lowercase()) {
-          "http", "https" -> URL(uri).openStream().use { it.readBytes() }
-          "file" -> File(parsed.path ?: uri).readBytes()
-          else -> context.contentResolver.openInputStream(parsed)?.use { it.readBytes() }
-            ?: File(uri).readBytes()
-        }
+  /**
+   * React Native's release asset resolver may hand us a bare Android resource
+   * name instead of a readable file URI. Try the supplied URI first, then the
+   * mannequin PNG bundled in this Expo module's assets. The fallback is keyed
+   * by the gender/view already sent from JavaScript, so composing never depends
+   * on a content provider being registered for a resource identifier.
+   */
+  private fun decodeMannequin(uri: String, gender: String, view: String): Bitmap {
+    if (uri.isNotBlank()) {
+      try {
+        return decodeBitmap(uri)
+      } catch (error: Exception) {
+        Log.w(TAG, "Bundled mannequin URI could not be read: $uri", error)
       }
     }
+    val safeGender = if (gender == "male") "male" else "female"
+    val safeView = if (view == "back") "back" else "front"
+    val path = "mannequin/${safeGender}_${safeView}.png"
+    val bytes = try {
+      context.assets.open(path).use { it.readBytes() }
+    } catch (error: Exception) {
+      throw IllegalArgumentException("Manken görseli açılamadı: $path", error)
+    }
+    return decodeImageBytes(bytes)
+  }
+
+  private fun decodeBitmap(uri: String): Bitmap = decodeImageBytes(readBytes(uri))
+
+  private fun decodeImageBytes(bytes: ByteArray): Bitmap {
     val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
     var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
       ?: throw IllegalArgumentException("Görsel açılamadı.")
@@ -594,6 +612,60 @@ class TryOnEngine(private val context: Context) {
       bitmap = Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * scale).roundToInt()), max(1, (bitmap.height * scale).roundToInt()), true)
     }
     return bitmap
+  }
+
+  private fun readBytes(uri: String): ByteArray {
+    if (uri.startsWith("data:", ignoreCase = true)) {
+      val base64 = uri.substringAfter(',', "")
+      if (base64.isEmpty()) throw IllegalArgumentException("Görsel verisi okunamadı.")
+      return android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+    }
+    val resourceCandidate = when {
+      uri.startsWith("file:///android_res/") -> uri.substringAfterLast('/')
+      !uri.contains("://") -> uri.substringAfterLast('/')
+      else -> null
+    }
+    if (resourceCandidate != null) {
+      val name = resourceCandidate.substringBeforeLast('.').substringBefore('?')
+      name.toIntOrNull()?.let { id ->
+        try {
+          return context.resources.openRawResource(id).use { it.readBytes() }
+        } catch (_: Exception) {
+        }
+      }
+      for (type in listOf("drawable", "raw", "mipmap")) {
+        for (packageName in listOf(context.packageName, null)) {
+          val id = context.resources.getIdentifier(name, type, packageName)
+          if (id != 0) {
+            try {
+              return context.resources.openRawResource(id).use { it.readBytes() }
+            } catch (_: Exception) {
+            }
+          }
+        }
+      }
+      // Some Expo builds keep bundled files under the APK's assets folder
+      // instead of the compiled Android resource table.
+      val assetName = uri.substringBefore('?').trimStart('/')
+      for (path in listOf(assetName, "$assetName.png", "assets/$assetName", "assets/$assetName.png")) {
+        try {
+          return context.assets.open(path).use { it.readBytes() }
+        } catch (_: Exception) {
+        }
+      }
+    }
+    val parsed = Uri.parse(uri)
+    return when (parsed.scheme?.lowercase()) {
+      "http", "https" -> URL(uri).openStream().use { it.readBytes() }
+      "file" -> File(parsed.path ?: uri).readBytes()
+      "android.resource" -> {
+        val id = uri.substringAfterLast('/').substringBefore('?').toIntOrNull()
+          ?: throw IllegalArgumentException("Android kaynağı okunamadı.")
+        context.resources.openRawResource(id).use { it.readBytes() }
+      }
+      else -> context.contentResolver.openInputStream(parsed)?.use { it.readBytes() }
+        ?: File(uri).readBytes()
+    }
   }
 
   companion object {

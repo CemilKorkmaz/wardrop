@@ -19,12 +19,14 @@ class WardropTryOnModule : Module() {
         ?: throw IllegalArgumentException("Manken görseli gerekli.")
       @Suppress("UNCHECKED_CAST")
       val rawGarments = options["garments"] as? List<Map<String, Any?>> ?: emptyList()
+      val gender = options["gender"] as? String ?: "female"
+      val view = options["view"] as? String ?: "front"
       val garments = rawGarments.mapNotNull { item ->
         val uri = item["uri"] as? String ?: return@mapNotNull null
         val category = item["category"] as? String ?: "top"
         GarmentInput(uri, category)
       }
-      engine.compose(mannequinUri, garments)
+      engine.compose(mannequinUri, garments, gender, view)
     }
 
     AsyncFunction("segmentGarment") { options: Map<String, Any?> ->

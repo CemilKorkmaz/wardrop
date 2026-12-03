@@ -13,7 +13,7 @@ Pod::Spec.new do |s|
   s.platform       = :ios, '15.1'
   s.swift_version  = '5.9'
   s.source_files   = '**/*.{swift,h,mm}'
-  s.resources      = 'Models/*.mlmodel'
+  s.resources      = ['Models/*.mlmodel', 'Resources/*.png']
   s.dependency 'ExpoModulesCore'
   s.dependency 'OpenCV2', '~> 4.5.0'
   s.pod_target_xcconfig = {

@@ -12,9 +12,16 @@ public class WardropTryOnModule: Module {
 
     AsyncFunction("composeOutfit") { (options: [String: Any]) throws -> [String: Any] in
       let started = Date()
-      guard let mannequinUri = options["mannequinUri"] as? String else { throw TryOnError("Manken görseli gerekli.") }
+      let mannequinUri = options["mannequinUri"] as? String ?? ""
+      let gender = options["gender"] as? String ?? "female"
+      let view = options["view"] as? String ?? "front"
       let rawGarments = options["garments"] as? [[String: Any]] ?? []
-      let base = try loadTryOnImage(mannequinUri)
+      let base: UIImage
+      do {
+        base = try loadTryOnImage(mannequinUri)
+      } catch {
+        base = try loadBundledMannequin(gender: gender, view: view)
+      }
       var current = base
       let hasDress = rawGarments.contains { ($0["category"] as? String) == "dress" }
       var parsed: [(uri: String, category: String)] = []
@@ -74,6 +81,21 @@ public class WardropTryOnModule: Module {
       let maskUri = try self.saveMask(probabilities: probabilities, garment: image, category: category) ?? imageUri
       return ["uri": imageUri, "maskUri": maskUri]
     }
+  }
+
+  private func loadBundledMannequin(gender: String, view: String) throws -> UIImage {
+    let safeGender = gender == "male" ? "male" : "female"
+    let safeView = view == "back" ? "back" : "front"
+    let name = "wardrop_mannequin_\(safeGender)_\(safeView)"
+    let bundles = [Bundle.main, Bundle(for: WardropTryOnModule.self)]
+    for bundle in bundles {
+      if let url = bundle.url(forResource: name, withExtension: "png"),
+         let data = try? Data(contentsOf: url),
+         let image = UIImage(data: data) {
+        return normalizedImage(image)
+      }
+    }
+    throw TryOnError("Manken görseli açılamadı.")
   }
 
   private func saveImage(_ image: UIImage, prefix: String) throws -> URL {
