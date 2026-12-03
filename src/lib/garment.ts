@@ -1,6 +1,7 @@
 import { decode as decodeBase64 } from 'base64-arraybuffer';
 import * as FileSystem from 'expo-file-system/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { isTryOnAvailable, segmentGarment } from 'wardrop-tryon';
 import type { Category } from '../types';
 import { segmentGarmentFromJpegBase64, type GarmentSegmentation } from './garmentCore';
 
@@ -62,6 +63,23 @@ export async function extractGarmentImage(uri: string, category: Category): Prom
       coverage: 1,
       mimeType: 'image/png',
     };
+  }
+
+  if (isTryOnAvailable) {
+    try {
+      const native = await segmentGarment(uri, category);
+      const nativeBase64 = await FileSystem.readAsStringAsync(native.uri, { encoding: 'base64' });
+      return {
+        dataUri: `data:image/png;base64,${nativeBase64}`,
+        base64: nativeBase64,
+        width: 0,
+        height: 0,
+        coverage: 1,
+        mimeType: 'image/png',
+      };
+    } catch {
+      // Cihaz üzerindeki model başarısız olursa aşağıdaki güvenli yedeği kullan.
+    }
   }
 
   const sourceUri = await localSourceUri(uri);

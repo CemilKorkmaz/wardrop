@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build-android:
@@ -57,6 +58,20 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee build.log
+
+      - name: Report build failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "Build failed in run ${{ github.run_id }} (${{ github.sha }})."
+            echo
+            echo '```'
+            tail -n 260 android/build.log 2>/dev/null || true
+            echo '```'
+          } > /tmp/wardrop-build-failure.md
+          gh issue create --title "Android build failure ${{ github.run_id }}" --body-file /tmp/wardrop-build-failure.md
 
       - name: Create GitHub Release and upload APK
         uses: softprops/action-gh-release@v2

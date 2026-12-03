@@ -556,12 +556,21 @@ class TryOnEngine(private val context: Context) {
   }
 
   private fun decodeBitmap(uri: String): Bitmap {
-    val parsed = Uri.parse(uri)
-    val bytes = when (parsed.scheme?.lowercase()) {
-      "http", "https" -> URL(uri).openStream().use { it.readBytes() }
-      "file" -> File(parsed.path ?: uri).readBytes()
-      else -> context.contentResolver.openInputStream(parsed)?.use { it.readBytes() }
-        ?: File(uri).readBytes()
+    val bytes = when {
+      uri.startsWith("data:", ignoreCase = true) -> {
+        val base64 = uri.substringAfter(',', "")
+        if (base64.isEmpty()) throw IllegalArgumentException("Görsel verisi okunamadı.")
+        android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+      }
+      else -> {
+        val parsed = Uri.parse(uri)
+        when (parsed.scheme?.lowercase()) {
+          "http", "https" -> URL(uri).openStream().use { it.readBytes() }
+          "file" -> File(parsed.path ?: uri).readBytes()
+          else -> context.contentResolver.openInputStream(parsed)?.use { it.readBytes() }
+            ?: File(uri).readBytes()
+        }
+      }
     }
     val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
     var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)

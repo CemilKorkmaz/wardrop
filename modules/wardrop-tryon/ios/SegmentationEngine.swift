@@ -9,7 +9,13 @@ final class SegmentationEngine {
   private var outputName: String? = nil
 
   private static func loadModel() -> MLModel? {
-    let bundles = [Bundle(for: SegmentationEngine.self), Bundle.main]
+    var bundles = [Bundle(for: SegmentationEngine.self), Bundle.main] + Bundle.allBundles
+    for parent in [Bundle(for: SegmentationEngine.self), Bundle.main] {
+      if let url = parent.url(forResource: "wardrop-tryon", withExtension: "bundle"),
+         let resourceBundle = Bundle(url: url) {
+        bundles.append(resourceBundle)
+      }
+    }
     let configuration = MLModelConfiguration()
     configuration.computeUnits = .all
     for bundle in bundles {
@@ -110,6 +116,17 @@ struct TryOnError: LocalizedError {
 }
 
 func loadTryOnImage(_ uri: String) throws -> UIImage {
+  if uri.lowercased().hasPrefix("data:") {
+    guard let comma = uri.firstIndex(of: ",") else {
+      throw TryOnError("Görsel verisi okunamadı.")
+    }
+    let encoded = String(uri[uri.index(after: comma)...])
+    guard let data = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),
+          let image = UIImage(data: data) else {
+      throw TryOnError("Görsel verisi okunamadı.")
+    }
+    return normalizedImage(image)
+  }
   guard let url = URL(string: uri) else { throw TryOnError("Görsel adresi geçersiz.") }
   if url.scheme == "http" || url.scheme == "https" {
     let semaphore = DispatchSemaphore(value: 0)
