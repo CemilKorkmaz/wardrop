@@ -1,7 +1,9 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import AddItemModal from '@/components/AddItemModal';
 import { colors } from '@/theme';
 
 function TabIcon({ name, focused }: { name: keyof typeof Ionicons.glyphMap; focused: boolean }) {
@@ -17,8 +19,11 @@ function AddTabIcon() {
 }
 
 export default function TabsLayout() {
+  const [addOpen, setAddOpen] = useState(false);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <AddItemModal visible={addOpen} onClose={() => setAddOpen(false)} />
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -49,6 +54,16 @@ export default function TabsLayout() {
             tabBarLabel: () => null,
             tabBarAccessibilityLabel: 'Parça ekle',
             tabBarIcon: () => <AddTabIcon />,
+            tabBarButton: () => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Parça ekle"
+                onPress={() => setAddOpen(true)}
+                style={({ pressed }) => [styles.addTabButton, pressed && styles.addTabButtonPressed]}
+              >
+                <AddTabIcon />
+              </Pressable>
+            ),
           }}
         />
         <Tabs.Screen
@@ -75,4 +90,6 @@ const styles = StyleSheet.create({
   tabBar: { height: 66, paddingTop: 6, paddingBottom: 8, backgroundColor: colors.surface, borderTopColor: colors.line },
   tabLabel: { fontFamily: 'DMSans_500Medium', fontSize: 10 },
   addButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  addTabButton: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  addTabButtonPressed: { opacity: 0.78 },
 });
