@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  issues: write
 
 jobs:
   build-android:
@@ -58,17 +57,6 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee build.log
-
-      - name: Report build failure for diagnosis
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tail -n 250 android/build.log > /tmp/build-tail.txt
-          gh issue create \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "APK build failure (run $GITHUB_RUN_ID)" \
-            --body-file /tmp/build-tail.txt
 
       - name: Create GitHub Release and upload APK
         uses: softprops/action-gh-release@v2
