@@ -20,7 +20,8 @@ import { Button, ColorDot, TextField } from './ui';
 import BarcodeScanner from './BarcodeScanner';
 import { useWardrobe } from '../context/WardrobeContext';
 import { prepareImage } from '../lib/images';
-import { productFromBarcode, productFromUrl } from '../lib/products';
+import { extractGarmentImage } from '../lib/garment';
+import { inferCategory, productFromBarcode, productFromUrl } from '../lib/products';
 import { categoryLabels, colors, fonts, radius, spacing, palette } from '../theme';
 import type { Category, ItemSource } from '../types';
 
@@ -37,6 +38,10 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
   const insets = useSafeAreaInsets();
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [base64, setBase64] = useState<string | undefined>();
+  const [imageMimeType, setImageMimeType] = useState<'image/jpeg' | 'image/png'>('image/jpeg');
+  const [originalImage, setOriginalImage] = useState<{ uri: string; base64?: string; mimeType: 'image/jpeg' | 'image/png' } | null>(null);
+  const [garmentImage, setGarmentImage] = useState<{ uri: string; base64: string } | null>(null);
+  const [showGarment, setShowGarment] = useState(false);
   const [remoteImageUrl, setRemoteImageUrl] = useState<string | undefined>();
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
@@ -58,6 +63,10 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
   function reset() {
     setImageUri(null);
     setBase64(undefined);
+    setImageMimeType('image/jpeg');
+    setOriginalImage(null);
+    setGarmentImage(null);
+    setShowGarment(false);
     setRemoteImageUrl(undefined);
     setName('');
     setBrand('');
@@ -69,6 +78,53 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
     setLinkMode(false);
     setProductLink('');
     setBusy(false);
+  }
+
+  async function extractAndApply(uri: string, nextCategory: Category) {
+    setBusyText('Kıyafet ayıklanıyor…');
+    const result = await extractGarmentImage(uri, nextCategory);
+    if (!result) {
+      setGarmentImage(null);
+      setShowGarment(false);
+      setImageUri(uri);
+      setBase64(uri.startsWith('data:') ? uri.slice(uri.indexOf(',') + 1) : undefined);
+      setImageMimeType('image/jpeg');
+      return false;
+    }
+    setGarmentImage({ uri: result.dataUri, base64: result.base64 });
+    setImageUri(result.dataUri);
+    setBase64(result.base64);
+    setImageMimeType('image/png');
+    setShowGarment(true);
+    return true;
+  }
+
+  function showImageMode(useGarment: boolean) {
+    if (useGarment && garmentImage) {
+      setShowGarment(true);
+      setImageUri(garmentImage.uri);
+      setBase64(garmentImage.base64);
+      setImageMimeType('image/png');
+      return;
+    }
+    if (originalImage) {
+      setShowGarment(false);
+      setImageUri(originalImage.uri);
+      setBase64(originalImage.base64);
+      setImageMimeType(originalImage.mimeType);
+    }
+  }
+
+  async function changeCategory(nextCategory: Category) {
+    if (nextCategory === category) return;
+    setCategory(nextCategory);
+    if (!originalImage) return;
+    setBusy(true);
+    try {
+      await extractAndApply(originalImage.uri, nextCategory);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function pick(fromCamera: boolean) {
@@ -87,10 +143,15 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
       setBusy(true);
       setBusyText('Fotoğraf hazırlanıyor…');
       const prepared = await prepareImage(result.assets[0].uri);
+      setOriginalImage({ uri: prepared.dataUri, base64: prepared.base64, mimeType: 'image/jpeg' });
       setImageUri(prepared.dataUri);
       setBase64(prepared.base64);
+      setImageMimeType('image/jpeg');
+      setGarmentImage(null);
+      setShowGarment(false);
       setRemoteImageUrl(undefined);
       setSource(fromCamera ? 'photo' : 'gallery');
+      await extractAndApply(prepared.dataUri, category);
     } catch {
       Alert.alert('Fotoğraf açılamadı', 'Lütfen başka bir fotoğrafla tekrar dene.');
     } finally {
@@ -98,40 +159,61 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
     }
   }
 
-  async function importRemoteImage(url: string) {
+  async function importRemoteImage(url: string, nextCategory: Category = category) {
     try {
       setBusy(true);
       setBusyText('Ürün görseli alınıyor…');
       const target = `${FileSystem.cacheDirectory}wardrop-product-${Date.now()}.jpg`;
       const downloaded = await FileSystem.downloadAsync(url, target);
       const prepared = await prepareImage(downloaded.uri);
+      setOriginalImage({ uri: prepared.dataUri, base64: prepared.base64, mimeType: 'image/jpeg' });
       setImageUri(prepared.dataUri);
       setBase64(prepared.base64);
+      setImageMimeType('image/jpeg');
+      setGarmentImage(null);
+      setShowGarment(false);
       setRemoteImageUrl(url);
+      await extractAndApply(prepared.dataUri, nextCategory);
     } catch {
       setImageUri(url);
+      setBase64(undefined);
+      setImageMimeType('image/jpeg');
+      setOriginalImage(null);
+      setGarmentImage(null);
+      setShowGarment(false);
       setRemoteImageUrl(url);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleBarcode(code: string) {
-    setScanner(false);
-    setBarcode(code);
+  async function lookupBarcode(code: string) {
+    const clean = code.trim();
+    if (!clean) return;
+    setBarcode(clean);
     setSource('barcode');
     setBusy(true);
     setBusyText('Ürün bilgisi aranıyor…');
-    const product = await productFromBarcode(code);
-    setBusy(false);
-    if (!product) {
-      Alert.alert('Barkod okundu', 'Bu barkod ürün veritabanında bulunamadı. Bilgileri elle tamamlayabilirsin; barkod yine de kaydedilecek.');
-      return;
+    try {
+      const product = await productFromBarcode(clean);
+      if (!product) {
+        Alert.alert('Barkod okundu', `Kod: ${clean}\n\nBu barkod ürün veritabanında bulunamadı. Bilgileri elle tamamlayabilirsin; barkod yine de kaydedilecek.`);
+        return;
+      }
+      if (product.name) setName(product.name);
+      if (product.brand) setBrand(product.brand);
+      const inferred = product.name ? inferCategory(product.name) : undefined;
+      if (inferred) setCategory(inferred);
+      if (product.imageUrl) await importRemoteImage(product.imageUrl, inferred ?? category);
+      Alert.alert('Ürün bulundu', 'Barkod, ürün bilgileri ve görsel aktarıldı. Kontrol edip dolabına ekleyebilirsin.');
+    } finally {
+      setBusy(false);
     }
-    if (product.name) setName(product.name);
-    if (product.brand) setBrand(product.brand);
-    if (product.imageUrl) await importRemoteImage(product.imageUrl);
-    Alert.alert('Ürün bulundu', 'Bilgileri kontrol edip dolabına ekleyebilirsin.');
+  }
+
+  function handleBarcode(code: string) {
+    setScanner(false);
+    void lookupBarcode(code);
   }
 
   async function handleLink() {
@@ -141,7 +223,9 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
     try {
       const product = await productFromUrl(productLink.trim());
       if (product.name) setName(product.name);
-      if (product.imageUrl) await importRemoteImage(product.imageUrl);
+      const inferred = product.name ? inferCategory(product.name) : undefined;
+      if (inferred) setCategory(inferred);
+      if (product.imageUrl) await importRemoteImage(product.imageUrl, inferred ?? category);
       setSource('link');
       setLinkMode(false);
       if (!product.name && !product.imageUrl) Alert.alert('Bilgi bulunamadı', 'Bağlantıdan ürün bilgisi alınamadı. Bilgileri elle girebilirsin.');
@@ -169,6 +253,8 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
         source,
         barcode,
         base64,
+        imageMimeType,
+        imageProcessed: showGarment && imageMimeType === 'image/png',
         localUri: imageUri ?? undefined,
         remoteImageUrl,
       });
@@ -192,13 +278,26 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
           </View>
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 36 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <View style={styles.photoCard}>
-              {imageUri ? <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="cover" /> : (
+              {imageUri ? <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="contain" /> : (
                 <View style={styles.photoPlaceholder}>
                   <View style={styles.photoIcon}><Ionicons name="camera-outline" size={29} color={colors.primary} /></View>
                   <Text style={styles.photoTitle}>Kıyafetini ekle</Text>
                   <Text style={styles.photoText}>Sade bir fon ve iyi ışık, avatar görünümünü güzelleştirir.</Text>
                 </View>
               )}
+              {garmentImage ? (
+                <View style={styles.previewModes}>
+                  <Pressable onPress={() => showImageMode(true)} style={[styles.previewMode, showGarment && styles.previewModeActive]}>
+                    <Ionicons name="sparkles" size={14} color={showGarment ? colors.white : colors.primary} />
+                    <Text style={[styles.previewModeText, showGarment && styles.previewModeTextActive]}>Kıyafet</Text>
+                  </Pressable>
+                  <Pressable onPress={() => showImageMode(false)} style={[styles.previewMode, !showGarment && styles.previewModeActive]}>
+                    <Ionicons name="image-outline" size={14} color={!showGarment ? colors.white : colors.primary} />
+                    <Text style={[styles.previewModeText, !showGarment && styles.previewModeTextActive]}>Orijinal</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+              {showGarment ? <Text style={styles.extractedNote}>Manken ve arka plan ayıklandı; avatar üzerinde yalnızca kıyafet kullanılacak.</Text> : null}
               <View style={styles.photoActions}>
                 <Button title="Fotoğraf çek" icon="camera-outline" onPress={() => pick(true)} variant="light" style={{ flex: 1 }} />
                 <Button title="Galeriden seç" icon="images-outline" onPress={() => pick(false)} variant="light" style={{ flex: 1 }} />
@@ -215,6 +314,12 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
                 <Text style={styles.quickText}>Bağlantıdan ekle</Text>
               </Pressable>
             </View>
+            {barcode ? (
+              <View style={styles.barcodeBadge}>
+                <Ionicons name="barcode-outline" size={17} color={colors.success} />
+                <Text style={styles.barcodeBadgeText}>Okunan barkod: {barcode}</Text>
+              </View>
+            ) : null}
             {linkMode ? (
               <View style={styles.linkBox}>
                 <TextField value={productLink} onChangeText={setProductLink} placeholder="https://magaza.com/urun…" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
@@ -225,11 +330,24 @@ export default function AddItemModal({ visible, onClose, onAdded }: Props) {
             <View style={styles.form}>
               <TextField label="Parça adı" value={name} onChangeText={setName} placeholder="Örn. Beyaz basic tişört" />
               <TextField label="Marka (isteğe bağlı)" value={brand} onChangeText={setBrand} placeholder="Örn. Zara" />
+              <View style={styles.barcodeField}>
+                <TextField
+                  label="Barkod (isteğe bağlı)"
+                  value={barcode ?? ''}
+                  onChangeText={(value) => {
+                    setBarcode(value);
+                    if (value.trim()) setSource('barcode');
+                  }}
+                  placeholder="Barkod numarası"
+                  keyboardType="number-pad"
+                />
+                {barcode ? <Button title="Barkodu sorgula" onPress={() => lookupBarcode(barcode)} variant="secondary" icon="search-outline" /> : null}
+              </View>
               <View>
                 <Text style={styles.label}>Kategori</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>
                   {categories.map((item) => (
-                    <Pressable key={item} onPress={() => setCategory(item)} style={[styles.categoryChip, category === item && styles.categoryChipActive]}>
+                    <Pressable key={item} onPress={() => changeCategory(item)} style={[styles.categoryChip, category === item && styles.categoryChipActive]}>
                       <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{categoryLabels[item]}</Text>
                     </Pressable>
                   ))}
@@ -277,11 +395,20 @@ const styles = StyleSheet.create({
   photoIcon: { width: 60, height: 60, borderRadius: 22, backgroundColor: colors.blush, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   photoTitle: { fontFamily: fonts.semibold, fontSize: 17, color: colors.ink },
   photoText: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: colors.muted, textAlign: 'center', marginTop: 6 },
+  extractedNote: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 16, color: colors.success, marginTop: 8, marginHorizontal: 4 },
+  previewModes: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  previewMode: { flex: 1, minHeight: 38, borderRadius: radius.full, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  previewModeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  previewModeText: { fontFamily: fonts.medium, fontSize: 12, color: colors.primary },
+  previewModeTextActive: { color: colors.white },
   photoActions: { flexDirection: 'row', gap: 9, marginTop: 10 },
   quickRow: { flexDirection: 'row', gap: 10 },
   quickButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 13, backgroundColor: colors.blush, borderRadius: radius.md },
   quickText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.primaryDark },
+  barcodeBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radius.md, backgroundColor: '#EDF5EF' },
+  barcodeBadgeText: { fontFamily: fonts.medium, fontSize: 12, color: colors.success },
   linkBox: { gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  barcodeField: { gap: 10 },
   form: { gap: 18 },
   label: { fontFamily: fonts.medium, color: colors.ink, fontSize: 13, marginLeft: 3, marginBottom: 8 },
   labelHelp: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted, marginLeft: 3, marginTop: -5, marginBottom: 10 },

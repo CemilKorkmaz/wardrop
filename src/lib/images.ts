@@ -17,14 +17,32 @@ export async function prepareImage(uri: string) {
   };
 }
 
-export async function uploadWardrobeImage(userId: string, base64: string) {
-  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.jpg`;
+export async function uploadWardrobeImage(
+  userId: string,
+  base64: string,
+  mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg',
+  processed = false,
+) {
+  const extension = mimeType === 'image/png' ? 'png' : 'jpg';
+  const marker = processed ? '.garment' : '';
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}${marker}.${extension}`;
   const { error } = await supabase.storage.from('wardrobe').upload(path, decode(base64), {
-    contentType: 'image/jpeg',
+    contentType: mimeType,
     upsert: false,
   });
   if (error) throw error;
   return path;
+}
+
+export async function uploadProfileAvatar(userId: string, base64: string) {
+  const path = `${userId}/avatar-${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from('avatars').upload(path, decode(base64), {
+    contentType: 'image/jpeg',
+    upsert: true,
+  });
+  if (error) throw error;
+  const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+  return `${data.publicUrl}?v=${Date.now()}`;
 }
 
 export async function localBase64(uri: string) {
@@ -42,6 +60,7 @@ export async function withSignedImageUrls<T extends WardrobeItem>(items: T[]): P
   });
   return items.map((item) => ({
     ...item,
+    image_processed: item.image_processed || Boolean(item.image_path?.includes('.garment.')),
     image_url: item.image_path
       ? urls.get(item.image_path) ?? item.image_url
       : item.image_url ?? item.remote_image_url,
@@ -58,6 +77,7 @@ export async function withSignedLookUrls(items: import('../types').LookItem[]) {
   });
   return items.map((item) => ({
     ...item,
+    image_processed: item.image_processed || Boolean(item.image_path?.includes('.garment.')),
     image_url: item.image_path ? urls.get(item.image_path) ?? item.image_url : item.image_url,
   }));
 }

@@ -15,6 +15,7 @@ interface Props {
 export default function BarcodeScanner({ visible, onClose, onScanned }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [locked, setLocked] = useState(false);
+  const [torch, setTorch] = useState(false);
   const lockRef = useRef(false);
   const insets = useSafeAreaInsets();
 
@@ -22,6 +23,7 @@ export default function BarcodeScanner({ visible, onClose, onScanned }: Props) {
     if (visible) {
       lockRef.current = false;
       setLocked(false);
+      setTorch(false);
       if (!permission?.granted) requestPermission();
     }
   }, [visible]);
@@ -40,6 +42,7 @@ export default function BarcodeScanner({ visible, onClose, onScanned }: Props) {
           <CameraView
             style={StyleSheet.absoluteFill}
             facing="back"
+            enableTorch={torch}
             barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'qr'] }}
             onBarcodeScanned={locked ? undefined : handleScan}
           />
@@ -54,7 +57,11 @@ export default function BarcodeScanner({ visible, onClose, onScanned }: Props) {
         <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
           <Pressable onPress={onClose} style={styles.close}><Ionicons name="close" size={24} color={colors.white} /></Pressable>
           <Text style={styles.title}>Barkodu okut</Text>
-          <View style={{ width: 42 }} />
+          {permission?.granted ? (
+            <Pressable onPress={() => setTorch((value) => !value)} style={styles.close}>
+              <Ionicons name={torch ? 'flash' : 'flash-outline'} size={21} color={colors.white} />
+            </Pressable>
+          ) : <View style={{ width: 42 }} />}
         </View>
         {permission?.granted ? (
           <View style={styles.scanArea} pointerEvents="none">
