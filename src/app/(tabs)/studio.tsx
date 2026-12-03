@@ -1,6 +1,6 @@
 import { useWardrobe, toLookItem } from '@/context/WardrobeContext';
 import { Button, SectionTitle, TextField } from '@/components/ui';
-import Avatar3D from '@/components/Avatar3D';
+import TryOn2D from '@/components/TryOn2D';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,7 +27,7 @@ const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 
 export default function StudioScreen() {
   const wardrobe = useWardrobe();
-  const { items, friends, profile, avatarGender, setAvatarGender } = wardrobe;
+  const { items, friends, avatarGender, setAvatarGender } = wardrobe;
   const saveOutfit = wardrobe.saveOutfit;
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<'own' | 'friend'>('own');
@@ -229,10 +229,8 @@ export default function StudioScreen() {
 
       {look.length > 0 ? (
         <View style={styles.lookCard}>
-          <SectionTitle title="Avatarında canlandır" />
-          <View style={styles.avatarWrap}>
-            <Avatar3D look={look} avatarColor={profile?.avatar_color ?? '#D7A69E'} gender={avatarGender} style={styles.avatar} />
-          </View>
+          <SectionTitle title="2D mankende dene" />
+          <TryOn2D look={look} gender={avatarGender} style={styles.tryOn} />
           <View style={styles.lookChips}>
             {look.map((item) => (
               <Pressable key={item.id} onPress={() => setLook(look.filter((i) => i.id !== item.id))} style={styles.lookChip}>
@@ -328,8 +326,7 @@ const styles = StyleSheet.create({
   itemName: { fontFamily: fonts.semibold, fontSize: 12, color: colors.ink, marginTop: 8 },
   itemSub: { fontFamily: fonts.regular, fontSize: 10, color: colors.muted, marginTop: 2 },
   lookCard: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.line },
-  avatarWrap: { alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 300, height: 460, marginVertical: 10 },
+  tryOn: { marginTop: 12 },
   lookChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   lookChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 8, borderRadius: radius.full, backgroundColor: colors.blush },
   lookChipText: { fontFamily: fonts.medium, fontSize: 12, color: colors.primaryDark },

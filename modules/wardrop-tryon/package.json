@@ -1,0 +1,13 @@
+{
+  "name": "wardrop-tryon",
+  "version": "1.0.0",
+  "description": "On-device garment segmentation and 2D try-on for Wardrop",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "MIT",
+  "peerDependencies": {
+    "expo": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "ios"],
+  "android": {
+    "modules": ["expo.modules.wardroptryon.WardropTryOnModule"]
+  },
+  "ios": {
+    "modules": ["WardropTryOnModule"]
+  }
+}

@@ -1,0 +1,191 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Asset } from 'expo-asset';
+import * as MediaLibrary from 'expo-media-library';
+import { composeOutfit, isTryOnAvailable, type TryOnView } from 'wardrop-tryon';
+import type { AvatarGender, LookItem } from '@/types';
+import { colors, fonts, radius, spacing } from '@/theme';
+
+const MANNEQUINS: Record<AvatarGender, Record<TryOnView, number>> = {
+  female: {
+    front: require('@/assets/mannequin/female_front.png'),
+    back: require('@/assets/mannequin/female_back.png'),
+  },
+  male: {
+    front: require('@/assets/mannequin/male_front.png'),
+    back: require('@/assets/mannequin/male_back.png'),
+  },
+};
+
+const SUPPORTED = new Set(['top', 'bottom', 'dress', 'outerwear']);
+
+async function mannequinUri(gender: AvatarGender, view: TryOnView) {
+  const asset = Asset.fromModule(MANNEQUINS[gender][view]);
+  if (!asset.localUri) await asset.downloadAsync();
+  return asset.localUri ?? asset.uri;
+}
+
+export default function TryOn2D({
+  look,
+  gender,
+  style,
+}: {
+  look: LookItem[];
+  gender: AvatarGender;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const [view, setView] = useState<TryOnView>('front');
+  const [resultUri, setResultUri] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const baseSource = MANNEQUINS[gender][view];
+  const supported = useMemo(() => look.filter((item) => SUPPORTED.has(item.category) && !!item.image_url), [look]);
+  const lookKey = look.map((item) => item.id).join('|');
+
+  useEffect(() => {
+    setResultUri(null);
+    setError(null);
+  }, [lookKey, gender, view]);
+
+  async function run() {
+    if (!isTryOnAvailable) {
+      const message = '2D giydirme için Wardrop development build gerekli. Expo Go bu native AI modülünü çalıştıramaz.';
+      setError(message);
+      Alert.alert('Geliştirme sürümü gerekli', message);
+      return;
+    }
+    if (!supported.length) {
+      Alert.alert('Parça seç', '2D giydirme için en az bir üst, alt, elbise veya dış giyim parçası seç.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const uri = await mannequinUri(gender, view);
+      const result = await composeOutfit({
+        mannequinUri: uri,
+        gender,
+        view,
+        garments: supported.map((item) => ({ uri: item.image_url as string, category: item.category as any })),
+      });
+      setResultUri(result.uri);
+    } catch (e: any) {
+      const message = e?.message ?? 'Kıyafet mankene uygulanamadı. Başka bir fotoğrafla tekrar dene.';
+      setError(message);
+      Alert.alert('Giydirme tamamlanamadı', message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    if (!resultUri) return;
+    setSaving(true);
+    try {
+      const permission = await MediaLibrary.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('İzin gerekli', 'Sonucu galerine kaydetmek için fotoğraf izni vermelisin.');
+        return;
+      }
+      await MediaLibrary.saveToLibraryAsync(resultUri);
+      Alert.alert('Kaydedildi', 'Giydirilmiş manken fotoğraf galerine kaydedildi.');
+    } catch {
+      Alert.alert('Kaydedilemedi', 'Sonuç galeriye kaydedilemedi. Lütfen tekrar dene.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <View style={[styles.wrap, style]}>
+      <View style={styles.stage}>
+        <Image source={resultUri ? { uri: resultUri } : baseSource} style={styles.image} resizeMode="contain" />
+        <View style={styles.badge}>
+          <Ionicons name="sparkles-outline" size={12} color={colors.white} />
+          <Text style={styles.badgeText}>2D · cihaz üzerinde AI</Text>
+        </View>
+        {busy ? (
+          <View style={styles.busyOverlay}>
+            <ActivityIndicator color={colors.white} />
+            <Text style={styles.busyText}>Kıyafet ayıklanıyor, mankene uyarlanıyor…</Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.viewRow}>
+        {(['front', 'back'] as TryOnView[]).map((key) => (
+          <Pressable key={key} onPress={() => setView(key)} style={[styles.viewButton, view === key && styles.viewButtonActive]}>
+            <Text style={[styles.viewText, view === key && styles.viewTextActive]}>{key === 'front' ? 'Ön' : 'Arka'}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={styles.actions}>
+        <Pressable onPress={() => void run()} disabled={busy} style={[styles.primaryButton, busy && styles.disabled]}>
+          {busy ? <ActivityIndicator size="small" color={colors.white} /> : <Ionicons name="body-outline" size={17} color={colors.white} />}
+          <Text style={styles.primaryText}>{resultUri ? 'Yeniden giydir' : '2D giydir'}</Text>
+        </Pressable>
+        {resultUri ? (
+          <Pressable onPress={() => void save()} disabled={saving} style={styles.secondaryButton}>
+            {saving ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="download-outline" size={17} color={colors.primary} />}
+            <Text style={styles.secondaryText}>Kaydet</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Text style={styles.hint}>
+        {error ?? (isTryOnAvailable
+          ? 'Kıyafet fotoğrafındaki giysi yapay zekâ ile ayrılır, OpenCV ile mankenin vücut hatlarına göre bükülür.'
+          : 'Bu özellik Expo Go’da çalışmaz; development build ile aç.')}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { gap: 10 },
+  stage: {
+    width: '100%',
+    aspectRatio: 0.82,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceWarm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  image: { width: '100%', height: '100%' },
+  badge: {
+    position: 'absolute', left: 10, top: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 9, paddingVertical: 6,
+    borderRadius: radius.full, backgroundColor: 'rgba(48,35,41,0.74)',
+  },
+  badgeText: { fontFamily: fonts.medium, fontSize: 10, color: colors.white },
+  busyOverlay: {
+    position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
+    backgroundColor: 'rgba(48,35,41,0.66)',
+    alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24,
+  },
+  busyText: { fontFamily: fonts.medium, fontSize: 13, color: colors.white, textAlign: 'center', lineHeight: 19 },
+  viewRow: { flexDirection: 'row', gap: 7 },
+  viewButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.full, backgroundColor: colors.blush },
+  viewButtonActive: { backgroundColor: colors.primary },
+  viewText: { fontFamily: fonts.medium, fontSize: 12, color: colors.primary },
+  viewTextActive: { color: colors.white },
+  actions: { flexDirection: 'row', gap: 8 },
+  primaryButton: {
+    flex: 1, minHeight: 44, borderRadius: radius.full, backgroundColor: colors.primary,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+  },
+  primaryText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.white },
+  secondaryButton: {
+    minWidth: 104, minHeight: 44, borderRadius: radius.full, borderWidth: 1, borderColor: colors.primary,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surface,
+  },
+  secondaryText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.primary },
+  disabled: { opacity: 0.65 },
+  hint: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 17, color: colors.muted, textAlign: 'center', paddingHorizontal: 8 },
+});

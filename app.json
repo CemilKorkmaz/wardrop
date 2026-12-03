@@ -3,7 +3,7 @@
     "name": "Wardrop",
     "slug": "wardrop",
     "scheme": "wardrop",
-    "version": "1.0.4",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -24,6 +24,14 @@
         {
           "photosPermission": "Dolabına kıyafet eklemek için fotoğraflara erişim izni gerekiyor.",
           "cameraPermission": "Kıyafet fotoğrafı çekmek için kamera izni gerekiyor."
+        }
+      ],
+      "expo-dev-client",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Kıyafet fotoğraflarını seçmek ve giydirme sonuçlarını kaydetmek için fotoğraf erişimi gerekiyor.",
+          "savePhotosPermission": "Giydirme sonuçlarını galerine kaydetmek için fotoğraf erişimi gerekiyor."
         }
       ]
     ],
