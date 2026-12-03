@@ -35,7 +35,7 @@ public class WardropTryOnModule: Module {
         let hasAlpha = WardropOpenCV.imageHasAlpha(image)
         let probabilities = hasAlpha ? nil : try segmentation.probabilities(for: image)
         if count == 0 && !hasAlpha, let probabilities {
-          firstMask = try saveMask(probabilities: probabilities, garment: image, category: garment.category)
+          firstMask = try self.saveMask(probabilities: probabilities, garment: image, category: garment.category)
         }
         guard let next = WardropOpenCV.composeBase(
           base,
@@ -49,7 +49,7 @@ public class WardropTryOnModule: Module {
         current = next
         count += 1
       }
-      let output = try saveImage(current, prefix: "wardrop-tryon")
+      let output = try self.saveImage(current, prefix: "wardrop-tryon")
       var result: [String: Any] = [
         "uri": output.absoluteString,
         "width": Int(current.size.width * current.scale),

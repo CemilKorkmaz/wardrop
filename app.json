@@ -33,7 +33,8 @@
           "photosPermission": "Kıyafet fotoğraflarını seçmek ve giydirme sonuçlarını kaydetmek için fotoğraf erişimi gerekiyor.",
           "savePhotosPermission": "Giydirme sonuçlarını galerine kaydetmek için fotoğraf erişimi gerekiyor."
         }
-      ]
+      ],
+      "./plugins/withTryOnAndroid"
     ],
     "ios": {
       "supportsTablet": true,

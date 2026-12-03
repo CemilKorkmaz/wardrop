@@ -50,6 +50,7 @@ jobs:
           # bitmeyebilir. Mevcut son satırı bozmadan önce yeni satır ekle.
           printf '\n' >> android/gradle.properties
           echo "org.gradle.jvmargs=-Xmx3g" >> android/gradle.properties
+          echo "reactNativeArchitectures=arm64-v8a" >> android/gradle.properties
           echo "org.gradle.daemon=false" >> android/gradle.properties
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 

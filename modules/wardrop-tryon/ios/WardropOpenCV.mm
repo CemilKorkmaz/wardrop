@@ -5,6 +5,7 @@
 #import <vector>
 #import <algorithm>
 #import <set>
+#import <climits>
 
 using namespace cv;
 
