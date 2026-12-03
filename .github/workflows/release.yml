@@ -25,8 +25,10 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Generate native Android project (Expo prebuild)
-        run: npx expo prebuild --platform android --non-interactive
+      - name: Generate native Android project (Expo prebuild, clean)
+        run: |
+          rm -rf android ios
+          npx expo prebuild --platform android --non-interactive
 
       - name: Install Java (JDK 17)
         uses: actions/setup-java@v5
@@ -34,11 +36,42 @@ jobs:
           distribution: 'temurin'
           java-version: 17
 
-      - name: Accept Android SDK licenses and install components
+      - name: Install Android SDK components
         working-directory: android
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;25.1.8937393" || true
+          echo "y" | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;25.1.8937393" >/dev/null 2>&1 || true
+
+      - name: Patch build.gradle (compileSdk + signingConfig)
+        working-directory: android
+        run: |
+          python3 -c "
+import re
+p = 'app/build.gradle'
+with open(p) as f:
+    c = f.read()
+# Add compileSdkVersion and buildToolsVersion inside android { } if missing
+if 'compileSdkVersion' not in c:
+    c = c.replace('android {', 'android {\n        compileSdkVersion 34\n        buildToolsVersion \"34.0.0\"', 1)
+# Add signingConfigs.release before buildTypes if missing
+if 'signingConfigs' not in c:
+    sc = '''
+    signingConfigs {
+        release {
+            storeFile file(\"upload-keystore.jks\")
+            storePassword \"wardrop123\"
+            keyAlias \"wardrop\"
+            keyPassword \"wardrop123\"
+        }
+    }
+    '''
+    c = c.replace('buildTypes {', sc + 'buildTypes {', 1)
+    # Wire signingConfig into release buildType
+    c = c.replace('release {', 'release {\n            signingConfig signingConfigs.release', 1)
+with open(p, 'w') as f:
+    f.write(c)
+print('Patched app/build.gradle')
+"
 
       - name: Create release keystore and Gradle properties
         run: |
@@ -50,16 +83,12 @@ jobs:
             -storepass wardrop123 \
             -keypass wardrop123 \
             -dname "CN=Wardrop App"
-          echo "RELEASE_STOREFILE=$PWD/upload-keystore.jks" >> android/gradle.properties
-          echo "RELEASE_STORE_PASSWORD=wardrop123" >> android/gradle.properties
-          echo "RELEASE_KEY_ALIAS=wardrop" >> android/gradle.properties
-          echo "RELEASE_KEY_PASSWORD=wardrop123" >> android/gradle.properties
+          cp upload-keystore.jks android/app/upload-keystore.jks
           echo "org.gradle.jvmargs=-Xmx3g" >> android/gradle.properties
           echo "org.gradle.daemon=false" >> android/gradle.properties
           echo "android.enableJetifier=true" >> android/gradle.properties
           echo "android.useAndroidX=true" >> android/gradle.properties
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
-          echo "ndk.dir=$ANDROID_HOME/ndk/25.1.8937393" >> android/local.properties
 
       - name: Build release APK (fallback to debug)
         working-directory: android
@@ -76,6 +105,7 @@ jobs:
             echo "=== DEBUG EXIT: $DEBUG_EXIT ==="
             if [ "$DEBUG_EXIT" -eq 0 ]; then
               echo "Debug build succeeded, copying as release APK"
+              mkdir -p app/build/outputs/apk/release
               cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk
             else
               echo "Both release and debug builds failed"
