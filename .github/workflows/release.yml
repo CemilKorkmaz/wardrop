@@ -62,10 +62,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v1.0.4
-          name: Wardrop v1.0.4
+          tag_name: v1.1.0
+          name: Wardrop v1.1.0
           body: |
-            Wardrop dijital dolap uygulaması — kadın/erkek FBX mankenler ve 360° giydirme.
+            Wardrop dijital dolap uygulaması — cihaz üzerinde yapay zekâ ve OpenCV ile 2D sanal giydirme.
 
             Kurulum:
             1. app-release.apk dosyasını indirin
@@ -73,16 +73,16 @@ jobs:
             3. Ayarlar > Güvenlik/Gizlilik > 'Bilinmeyen kaynaklardan kurulum' iznini etkinleştirin
 
             Yenilikler:
-            - Kadın seçeneği Mannequin_female.FBX, erkek seçeneği Mannequin_male.FBX modelini kullanıyor
-            - Ayrı "Manken" seçeneği ve mankenin üzerindeki fazladan iç model/katmanlar kaldırıldı
-            - Kıyafet yüzeyi doğrudan mankenin gövde üçgenlerinden üretiliyor; karton veya düz fotoğraf kaplaması yok
-            - Gömlek fotoğrafı yalnızca ön yüzde, yanlarda yumuşak geçiş ve arkada gömlek renginde 360° kumaş devamı
-            - Pantolon paçaları ve ayakkabılar da mankenin gerçek bacak/ayak biçimine göre üretiliyor
-            - Orta "+" düğmesinin çökmeden doğrudan parça ekleme ekranını açması
+            - 3B manken yerine kadın ve erkek için iki boyutlu manken görünümü
+            - Kıyafet fotoğrafından giysi segmentasyonu telefon üzerinde, ONNX Runtime ile
+            - OpenCV ile giysi maskesi, vücut hatlarına mesh warp ve doğal gölge/kompozisyon
+            - Ön/arka manken görünümü, sonucu görüntüleme ve galeriye kaydetme
+            - Expo Modules API native modülü ve Expo Development Build desteği
+            - Orta "+" düğmesi doğrudan parça ekleme ekranını açar
 
             Ayrıca:
             - Kıyafet ve ayakkabı ekleme (fotoğraf, galeri, barkod, mağaza bağlantısı)
-            - Stilize 3D avatar üzerinde kombin deneme
+            - 2D manken üzerinde kombin deneme
             - Arkadaşlık, arkadaş dolabı görüntüleme ve ödünç istekleri
             - Kayıtlı kombinler ve profil yönetimi
             - Misafir modu (hesap açmadan keşfet)
