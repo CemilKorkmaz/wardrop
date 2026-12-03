@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { colors, fonts, radius, spacing } from '@/theme';
 import { extractGarmentImage } from '@/lib/garment';
-import type { AvatarModel, LookItem, WardrobeItem } from '@/types';
+import type { AvatarGender, LookItem, WardrobeItem } from '@/types';
 
 const MODES: { key: 'own' | 'friend'; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'own', label: 'Dolabım', icon: 'bag-handle-outline' },
@@ -31,7 +31,6 @@ export default function StudioScreen() {
   const saveOutfit = wardrobe.saveOutfit;
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<'own' | 'friend'>('own');
-  const [avatarModel, setAvatarModel] = useState<AvatarModel>(avatarGender);
   const [friendId, setFriendId] = useState<string | null>(null);
   const [friendItems, setFriendItems] = useState<WardrobeItem[]>([]);
   const [friendLoading, setFriendLoading] = useState(false);
@@ -60,15 +59,6 @@ export default function StudioScreen() {
     setMode(key);
     setFriendId(null);
     setFriendItems([]);
-  }
-
-  useEffect(() => {
-    setAvatarModel(avatarGender);
-  }, [avatarGender]);
-
-  function selectAvatarModel(next: AvatarModel) {
-    setAvatarModel(next);
-    if (next !== 'mannequin') void setAvatarGender(next);
   }
 
   function inLook(id: string) {
@@ -174,17 +164,17 @@ export default function StudioScreen() {
       <View style={styles.avatarPicker}>
         <View>
           <Text style={styles.avatarPickerTitle}>Avatarını seç</Text>
-          <Text style={styles.avatarPickerText}>Kıyafetleri kadın, erkek veya nötr manken görünümünde dene.</Text>
+          <Text style={styles.avatarPickerText}>Kıyafetleri kadın veya erkek mankende dene.</Text>
         </View>
         <View style={styles.genderRow}>
-          {([['female', 'Kadın', 'woman-outline'], ['male', 'Erkek', 'man-outline'], ['mannequin', 'Manken', 'body-outline']] as [AvatarModel, string, keyof typeof Ionicons.glyphMap][]).map(([model, label, icon]) => (
+          {([['female', 'Kadın', 'woman-outline'], ['male', 'Erkek', 'man-outline']] as [AvatarGender, string, keyof typeof Ionicons.glyphMap][]).map(([gender, label, icon]) => (
             <Pressable
-              key={model}
-              onPress={() => selectAvatarModel(model)}
-              style={[styles.genderButton, avatarModel === model && styles.genderButtonActive]}
+              key={gender}
+              onPress={() => void setAvatarGender(gender)}
+              style={[styles.genderButton, avatarGender === gender && styles.genderButtonActive]}
             >
-              <Ionicons name={icon} size={17} color={avatarModel === model ? colors.white : colors.primary} />
-              <Text style={[styles.genderText, avatarModel === model && styles.genderTextActive]}>{label}</Text>
+              <Ionicons name={icon} size={17} color={avatarGender === gender ? colors.white : colors.primary} />
+              <Text style={[styles.genderText, avatarGender === gender && styles.genderTextActive]}>{label}</Text>
             </Pressable>
           ))}
         </View>
@@ -241,7 +231,7 @@ export default function StudioScreen() {
         <View style={styles.lookCard}>
           <SectionTitle title="Avatarında canlandır" />
           <View style={styles.avatarWrap}>
-            <Avatar3D look={look} avatarColor={profile?.avatar_color ?? '#D7A69E'} gender={avatarGender} model={avatarModel} style={styles.avatar} />
+            <Avatar3D look={look} avatarColor={profile?.avatar_color ?? '#D7A69E'} gender={avatarGender} style={styles.avatar} />
           </View>
           <View style={styles.lookChips}>
             {look.map((item) => (
