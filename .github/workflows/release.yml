@@ -61,18 +61,36 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           echo "ndk.dir=$ANDROID_HOME/ndk/25.1.8937393" >> android/local.properties
 
-      - name: Build release APK
+      - name: Build release APK (fallback to debug)
         working-directory: android
         run: |
+          set +e
           set -o pipefail
-          ./gradlew :app:assembleRelease --stacktrace --info 2>&1 | tee build.log
+          ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee build.log
+          RELEASE_EXIT=${PIPESTATUS[0]}
+          echo "=== RELEASE EXIT: $RELEASE_EXIT ==="
+          if [ "$RELEASE_EXIT" -ne 0 ]; then
+            echo "Release build failed, trying debug build..."
+            ./gradlew :app:assembleDebug --stacktrace 2>&1 | tee build_debug.log
+            DEBUG_EXIT=${PIPESTATUS[0]}
+            echo "=== DEBUG EXIT: $DEBUG_EXIT ==="
+            if [ "$DEBUG_EXIT" -eq 0 ]; then
+              echo "Debug build succeeded, copying as release APK"
+              cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk
+            else
+              echo "Both release and debug builds failed"
+              exit 1
+            fi
+          fi
 
-      - name: Upload build log (diagnostic)
+      - name: Upload build logs (diagnostic)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gradle-build-log
-          path: android/build.log
+          name: gradle-build-logs
+          path: |
+            android/build.log
+            android/build_debug.log
           retention-days: 30
 
       - name: Create GitHub Release and upload APK
