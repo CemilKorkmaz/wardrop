@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Asset } from 'expo-asset';
 import * as MediaLibrary from 'expo-media-library';
 import { composeOutfit, isTryOnAvailable, type TryOnView } from 'wardrop-tryon';
 import type { AvatarGender, LookItem } from '@/types';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fonts, radius, spacing } from '@/theme';
 
 const MANNEQUINS: Record<AvatarGender, Record<TryOnView, number>> = {
@@ -37,6 +38,7 @@ export default function TryOn2D({
 }) {
   const [view, setView] = useState<TryOnView>('front');
   const [resultUri, setResultUri] = useState<string | null>(null);
+  const [resultVisible, setResultVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +48,7 @@ export default function TryOn2D({
 
   useEffect(() => {
     setResultUri(null);
+    setResultVisible(false);
     setError(null);
   }, [lookKey, gender, view]);
 
@@ -71,6 +74,7 @@ export default function TryOn2D({
         garments: supported.map((item) => ({ uri: item.image_url as string, category: item.category as any })),
       });
       setResultUri(result.uri);
+      setResultVisible(true);
     } catch (e: any) {
       const message = e?.message ?? 'Kıyafet mankene uygulanamadı. Başka bir fotoğrafla tekrar dene.';
       setError(message);
@@ -139,6 +143,28 @@ export default function TryOn2D({
           ? 'Kıyafet fotoğrafındaki giysi yapay zekâ ile ayrılır, OpenCV ile mankenin vücut hatlarına göre bükülür.'
           : 'Bu özellik Expo Go’da çalışmaz; development build ile aç.')}
       </Text>
+
+      <Modal visible={resultVisible && !!resultUri} animationType="slide" onRequestClose={() => setResultVisible(false)}>
+        <SafeAreaView style={styles.resultScreen} edges={['top', 'bottom', 'left', 'right']}>
+          <View style={styles.resultHeader}>
+            <Pressable onPress={() => setResultVisible(false)} style={styles.resultHeaderButton}>
+              <Ionicons name="close" size={23} color={colors.white} />
+            </Pressable>
+            <Text style={styles.resultTitle}>Giydirme sonucu</Text>
+            <View style={styles.resultHeaderButton} />
+          </View>
+          <View style={styles.resultStage}>
+            {resultUri ? <Image source={{ uri: resultUri }} style={styles.resultImage} resizeMode="contain" /> : null}
+          </View>
+          <View style={styles.resultFooter}>
+            <Text style={styles.resultNote}>Giysi, cihaz üzerindeki yapay zekâ ve OpenCV ile 2D mankene uygulandı.</Text>
+            <Pressable onPress={() => void save()} disabled={saving} style={styles.resultSaveButton}>
+              {saving ? <ActivityIndicator size="small" color={colors.white} /> : <Ionicons name="download-outline" size={19} color={colors.white} />}
+              <Text style={styles.resultSaveText}>Galeriye kaydet</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </Modal>
     </View>
   );
 }
@@ -188,4 +214,14 @@ const styles = StyleSheet.create({
   secondaryText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.primary },
   disabled: { opacity: 0.65 },
   hint: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 17, color: colors.muted, textAlign: 'center', paddingHorizontal: 8 },
+  resultScreen: { flex: 1, backgroundColor: '#211A1D' },
+  resultHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10 },
+  resultHeaderButton: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
+  resultTitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.white },
+  resultStage: { flex: 1, marginHorizontal: 12, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: '#F4EEEB' },
+  resultImage: { width: '100%', height: '100%' },
+  resultFooter: { padding: 18, gap: 13 },
+  resultNote: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: 'rgba(255,255,255,0.72)', textAlign: 'center' },
+  resultSaveButton: { minHeight: 50, borderRadius: radius.full, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  resultSaveText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.white },
 });
