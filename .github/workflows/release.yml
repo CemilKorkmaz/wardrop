@@ -25,10 +25,8 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Generate native Android project (Expo prebuild, clean)
-        run: |
-          rm -rf android ios
-          npx expo prebuild --platform android --non-interactive
+      - name: Generate native Android project (Expo prebuild)
+        run: npx expo prebuild --platform android --non-interactive
 
       - name: Install Java (JDK 17)
         uses: actions/setup-java@v5
@@ -36,44 +34,7 @@ jobs:
           distribution: 'temurin'
           java-version: 17
 
-      - name: Install Android SDK components
-        working-directory: android
-        run: |
-          echo "y" | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;25.1.8937393" >/dev/null 2>&1 || true
-
-      - name: Patch build.gradle (compileSdk + signingConfig)
-        working-directory: android
-        run: |
-          python3 -c "
-import re
-p = 'app/build.gradle'
-with open(p) as f:
-    c = f.read()
-# Add compileSdkVersion and buildToolsVersion inside android { } if missing
-if 'compileSdkVersion' not in c:
-    c = c.replace('android {', 'android {\n        compileSdkVersion 34\n        buildToolsVersion \"34.0.0\"', 1)
-# Add signingConfigs.release before buildTypes if missing
-if 'signingConfigs' not in c:
-    sc = '''
-    signingConfigs {
-        release {
-            storeFile file(\"upload-keystore.jks\")
-            storePassword \"wardrop123\"
-            keyAlias \"wardrop\"
-            keyPassword \"wardrop123\"
-        }
-    }
-    '''
-    c = c.replace('buildTypes {', sc + 'buildTypes {', 1)
-    # Wire signingConfig into release buildType
-    c = c.replace('release {', 'release {\n            signingConfig signingConfigs.release', 1)
-with open(p, 'w') as f:
-    f.write(c)
-print('Patched app/build.gradle')
-"
-
-      - name: Create release keystore and Gradle properties
+      - name: Create release keystore
         run: |
           keytool -genkeypair -v \
             -keystore upload-keystore.jks \
@@ -86,42 +47,13 @@ print('Patched app/build.gradle')
           cp upload-keystore.jks android/app/upload-keystore.jks
           echo "org.gradle.jvmargs=-Xmx3g" >> android/gradle.properties
           echo "org.gradle.daemon=false" >> android/gradle.properties
-          echo "android.enableJetifier=true" >> android/gradle.properties
-          echo "android.useAndroidX=true" >> android/gradle.properties
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
-      - name: Build release APK (fallback to debug)
+      - name: Build release APK
         working-directory: android
         run: |
-          set +e
           set -o pipefail
           ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee build.log
-          RELEASE_EXIT=${PIPESTATUS[0]}
-          echo "=== RELEASE EXIT: $RELEASE_EXIT ==="
-          if [ "$RELEASE_EXIT" -ne 0 ]; then
-            echo "Release build failed, trying debug build..."
-            ./gradlew :app:assembleDebug --stacktrace 2>&1 | tee build_debug.log
-            DEBUG_EXIT=${PIPESTATUS[0]}
-            echo "=== DEBUG EXIT: $DEBUG_EXIT ==="
-            if [ "$DEBUG_EXIT" -eq 0 ]; then
-              echo "Debug build succeeded, copying as release APK"
-              mkdir -p app/build/outputs/apk/release
-              cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk
-            else
-              echo "Both release and debug builds failed"
-              exit 1
-            fi
-          fi
-
-      - name: Upload build logs (diagnostic)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gradle-build-logs
-          path: |
-            android/build.log
-            android/build_debug.log
-          retention-days: 30
 
       - name: Create GitHub Release and upload APK
         uses: softprops/action-gh-release@v2
