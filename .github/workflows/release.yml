@@ -6,7 +6,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
@@ -34,7 +34,7 @@ jobs:
           distribution: 'temurin'
           java-version: 17
 
-      - name: Create throwaway release keystore and Gradle signing properties
+      - name: Create release keystore and Gradle signing properties
         run: |
           keytool -genkeypair -v \
             -keystore upload-keystore.jks \
@@ -51,22 +51,32 @@ jobs:
           echo "org.gradle.jvmargs=-Xmx4g" >> android/gradle.properties
           echo "org.gradle.daemon=false" >> android/gradle.properties
 
-      - name: Build release APK (capture log)
+      - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease --stacktrace --info > build.log 2>&1 || true
+        run: ./gradlew assembleRelease --stacktrace
 
-      - name: Upload Gradle build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gradle-build-log
-          path: android/build.log
-          retention-days: 30
-
-      - name: Upload release APK artifact
+      - name: Create GitHub Release and upload APK
+        uses: softprops/action-gh-release@v2
         if: success()
-        uses: actions/upload-artifact@v4
         with:
-          name: wardrop-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-          retention-days: 30
+          tag_name: v1.0.0
+          name: Wardrop v1.0.0
+          body: |
+            Wardrop dijital dolap uygulaması — ilk sürüm.
+
+            Kurulum:
+            1. app-release.apk dosyasını indirin
+            2. Telefonunuza aktarın ve kurun
+            3. Ayarlar > Güvenlik/Gizlilik > 'Bilinmeyen kaynaklardan kurulum' iznini etkinleştirin
+
+            Özellikler:
+            - Kıyafet ve ayakkabı ekleme (fotoğraf, galeri, barkod, mağaza bağlantısı)
+            - Stilize 3D avatar üzerinde kombin deneme
+            - Arkadaşlık, arkadaş dolabı görüntüleme ve ödünç istekleri
+            - Kayıtlı kombinler ve profil yönetimi
+            - Misafir modu (hesap açmadan keşfet)
+
+            Not: Test/debug imzasıyla oluşturulmuştur.
+          files: android/app/build/outputs/apk/release/app-release.apk
+          draft: false
+          prerelease: false
