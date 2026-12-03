@@ -2,6 +2,8 @@ name: Diagnose APK resources
 
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/8ab28b77-wardrop]
 
 permissions:
   contents: read
