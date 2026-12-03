@@ -6,6 +6,7 @@ import { colors } from '../theme';
 import type { AvatarGender, LookItem } from '../types';
 import type { WebViewProps } from 'react-native-webview';
 import threeSource from '../assets/threeSource';
+import { AVATAR_MODELS } from '../assets/avatarModels';
 
 interface Props {
   look: LookItem[];
@@ -22,7 +23,7 @@ export default function Avatar3D({ look, avatarColor = '#D7A69E', gender = 'fema
   }, []);
   const initial = useRef({ look, avatarColor, gender });
   const html = useMemo(
-    () => buildAvatarHtml(threeSource, initial.current.look, initial.current.avatarColor, initial.current.gender),
+    () => buildAvatarHtml(threeSource, AVATAR_MODELS, initial.current.look, initial.current.avatarColor, initial.current.gender),
     [],
   );
   const lookKey = JSON.stringify(look);

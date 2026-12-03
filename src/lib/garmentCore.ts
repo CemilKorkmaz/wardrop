@@ -148,6 +148,27 @@ function removeSmallComponents(alpha: Uint8Array, width: number, height: number)
   return alpha;
 }
 
+function softenAlphaEdges(alpha: Uint8Array, width: number, height: number) {
+  const source = alpha.slice();
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x;
+      if (source[index] === 0) continue;
+      let empty = 0;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          if (!dx && !dy) continue;
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height || source[ny * width + nx] === 0) empty += 1;
+        }
+      }
+      if (empty) alpha[index] = Math.max(72, 255 - empty * 26);
+    }
+  }
+  return alpha;
+}
+
 function alphaBounds(alpha: Uint8Array, width: number, height: number): Rect | null {
   let minX = width;
   let minY = height;
@@ -370,6 +391,7 @@ function segmentPixels(data: Uint8Array, width: number, height: number, category
   }
 
   removeSmallComponents(alpha, width, height);
+  softenAlphaEdges(alpha, width, height);
   const bounds = alphaBounds(alpha, width, height);
   if (!bounds) return null;
   const padding = Math.max(2, Math.round(Math.max(bounds.width, bounds.height) * 0.025));

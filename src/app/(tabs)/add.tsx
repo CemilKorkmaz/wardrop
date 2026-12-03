@@ -1,19 +1,13 @@
 import AddItemModal from '@/components/AddItemModal';
-import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { colors } from '@/theme';
 
+// Orta "+" düğmesi bu rotaya geçmeden modalı doğrudan açar.
+// Rota, derin bağlantı veya eski gezinme durumları için güvenli bir yedek olarak kalır.
 export default function AddItemRoute() {
-  const [visible, setVisible] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      setVisible(true);
-      return () => setVisible(false);
-    }, []),
-  );
+  const [visible, setVisible] = useState(true);
 
   function close() {
     setVisible(false);
