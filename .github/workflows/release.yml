@@ -62,17 +62,24 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v1.0.0
-          name: Wardrop v1.0.0
+          tag_name: v1.0.1
+          name: Wardrop v1.0.1
           body: |
-            Wardrop dijital dolap uygulaması — ilk sürüm.
+            Wardrop dijital dolap uygulaması — sosyal ve profil güncellemesi.
 
             Kurulum:
             1. app-release.apk dosyasını indirin
             2. Telefonunuza aktarın ve kurun
             3. Ayarlar > Güvenlik/Gizlilik > 'Bilinmeyen kaynaklardan kurulum' iznini etkinleştirin
 
-            Özellikler:
+            Yenilikler:
+            - Profil düzenleme ve profil fotoğrafı değiştirme
+            - Alt menüde ortada hızlı parça ekleme (+) düğmesi
+            - Arkadaş ekleme geri bildirimi ve arkadaş dolabına doğru yönlendirme
+            - WhatsApp üzerinden dolap paylaşım bağlantısı ve deep link
+            - Parça silmeden önce onay penceresi
+
+            Ayrıca:
             - Kıyafet ve ayakkabı ekleme (fotoğraf, galeri, barkod, mağaza bağlantısı)
             - Stilize 3D avatar üzerinde kombin deneme
             - Arkadaşlık, arkadaş dolabı görüntüleme ve ödünç istekleri

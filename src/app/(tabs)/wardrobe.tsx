@@ -1,18 +1,17 @@
 import { useWardrobe } from '@/context/WardrobeContext';
-import { Button, EmptyState, ItemCard, SectionTitle } from '@/components/ui';
+import { EmptyState, ItemCard, SectionTitle } from '@/components/ui';
 import AddItemModal from '@/components/AddItemModal';
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { categoryLabels, colors, fonts, radius, spacing } from '@/theme';
 
 export default function WardrobeScreen() {
-  const { items, loading, addItem, deleteItem, toggleItemVisibility } = useWardrobe();
+  const { items, loading } = useWardrobe();
   const insets = useSafeAreaInsets();
   const [modal, setModal] = useState(false);
   const [category, setCategory] = useState<'all' | 'top' | 'bottom' | 'dress' | 'outerwear' | 'shoes' | 'bag' | 'accessory'>('all');
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   const filtered = items.filter((item) => category === 'all' || item.category === category);
 
@@ -20,19 +19,9 @@ export default function WardrobeScreen() {
     setCategory('all');
   }, []);
 
-  function handleDelete(id: string) {
-    setPendingDelete(id);
-  }
-
-  async function confirmDelete() {
-    if (!pendingDelete) return;
-    setPendingDelete(null);
-    await deleteItem(pendingDelete);
-  }
-
   return (
     <>
-      <ScrollView style={{ padding: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 100 }}>
         <View style={styles.headerRow}>
         <Text style={styles.title}>Dolabım</Text>
         <Text style={styles.count}>{filtered.length} parça</Text>
@@ -86,9 +75,28 @@ function ItemRow({ item }: { item: import('@/types').WardrobeItem }) {
   const { toggleItemVisibility, deleteItem } = useWardrobe();
   const [deleting, setDeleting] = useState(false);
 
-  async function onDelete() {
-    setDeleting(true);
-    try { await deleteItem(item.id); } finally { setDeleting(false); }
+  function onDelete() {
+    Alert.alert(
+      'Parçayı sil',
+      `“${item.name}” ürününü gerçekten silmek istiyor musun?`,
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Evet, sil',
+          style: 'destructive',
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await deleteItem(item.id);
+            } catch {
+              Alert.alert('Silinemedi', 'Parça silinirken bir sorun oluştu. Lütfen tekrar dene.');
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ],
+    );
   }
 
   return (

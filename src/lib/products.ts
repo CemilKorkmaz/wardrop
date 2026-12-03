@@ -1,9 +1,23 @@
+import type { Category } from '../types';
+
 export interface ProductResult {
   name?: string;
   brand?: string;
   imageUrl?: string;
   barcode?: string;
   sourceUrl?: string;
+}
+
+export function inferCategory(text: string): Category | undefined {
+  const value = text.toLocaleLowerCase('tr-TR');
+  if (/elbise|dress/.test(value)) return 'dress';
+  if (/pantolon|pants|jean|chino|şort|sort|etek|skirt/.test(value)) return 'bottom';
+  if (/ceket|mont|kaban|coat|jacket|yelek|blazer/.test(value)) return 'outerwear';
+  if (/ayakkabı|ayakkabi|sneaker|bot|shoe|topuklu|loafer/.test(value)) return 'shoes';
+  if (/çanta|canta|\bbag\b/.test(value)) return 'bag';
+  if (/kolye|küpe|kupe|bileklik|aksesuar|necklace|earring/.test(value)) return 'accessory';
+  if (/tişört|tisort|gömlek|gomlek|kazak|bluz|triko|shirt|top\b/.test(value)) return 'top';
+  return undefined;
 }
 
 function firstMatch(html: string, patterns: RegExp[]) {

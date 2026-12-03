@@ -1,13 +1,14 @@
 import { useWardrobe, toLookItem } from '@/context/WardrobeContext';
-import { Button, SectionTitle } from '@/components/ui';
+import { Button, SectionTitle, TextField } from '@/components/ui';
 import Avatar3D from '@/components/Avatar3D';
-import { useEffect, useState } from 'react';
-import { Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { colors, fonts, radius, spacing } from '@/theme';
-import type { LookItem, WardrobeItem } from '@/types';
+import { extractGarmentImage } from '@/lib/garment';
+import type { AvatarGender, LookItem, WardrobeItem } from '@/types';
 
 const MODES: { key: 'own' | 'friend'; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'own', label: 'Dolabım', icon: 'bag-handle-outline' },
@@ -26,7 +27,7 @@ const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 
 export default function StudioScreen() {
   const wardrobe = useWardrobe();
-  const { items, friends, profile } = wardrobe;
+  const { items, friends, profile, avatarGender, setAvatarGender } = wardrobe;
   const saveOutfit = wardrobe.saveOutfit;
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<'own' | 'friend'>('own');
@@ -34,6 +35,8 @@ export default function StudioScreen() {
   const [friendItems, setFriendItems] = useState<WardrobeItem[]>([]);
   const [friendLoading, setFriendLoading] = useState(false);
   const [look, setLook] = useState<LookItem[]>([]);
+  const [processingItemId, setProcessingItemId] = useState<string | null>(null);
+  const processedCache = useRef(new Map<string, string>());
   const [outfitName, setOutfitName] = useState('');
   const [isPublic, setIsPublic] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -62,15 +65,48 @@ export default function StudioScreen() {
     return look.some((item) => item.id === id);
   }
 
-  function toggle(item: WardrobeItem, fromFriend: boolean) {
+  async function toggle(item: WardrobeItem, fromFriend: boolean) {
     if (inLook(item.id)) {
-      setLook(look.filter((i) => i.id !== item.id));
+      setLook((current) => current.filter((i) => i.id !== item.id));
       return;
     }
-    setLook([
-      ...look,
-      toLookItem({ ...item, owner_name: fromFriend ? item.owner_name : undefined }),
-    ]);
+
+    let imageUrl = item.image_url;
+    let imageProcessed = item.image_processed;
+    if (imageUrl && !imageProcessed) {
+      const cached = processedCache.current.get(item.id);
+      if (cached) {
+        imageUrl = cached;
+        imageProcessed = true;
+      } else {
+        setProcessingItemId(item.id);
+        try {
+          const result = await extractGarmentImage(imageUrl, item.category);
+          if (result) {
+            imageUrl = result.dataUri;
+            imageProcessed = true;
+            processedCache.current.set(item.id, result.dataUri);
+          }
+        } catch {
+          // Ayıklama başarısız olursa orijinal görselle devam et.
+        } finally {
+          setProcessingItemId(null);
+        }
+      }
+    }
+
+    setLook((current) => {
+      if (current.some((lookItem) => lookItem.id === item.id)) return current;
+      return [
+        ...current,
+        toLookItem({
+          ...item,
+          image_url: imageUrl,
+          image_processed: imageProcessed,
+          owner_name: fromFriend ? item.owner_name : undefined,
+        }),
+      ];
+    });
   }
 
   async function save() {
@@ -125,6 +161,25 @@ export default function StudioScreen() {
         ))}
       </View>
 
+      <View style={styles.avatarPicker}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.avatarPickerTitle}>Avatarını seç</Text>
+          <Text style={styles.avatarPickerText}>Kıyafetleri kadın veya erkek avatarında dene.</Text>
+        </View>
+        <View style={styles.genderRow}>
+          {([['female', 'Kadın', 'woman-outline'], ['male', 'Erkek', 'man-outline']] as [AvatarGender, string, keyof typeof Ionicons.glyphMap][]).map(([gender, label, icon]) => (
+            <Pressable
+              key={gender}
+              onPress={() => void setAvatarGender(gender)}
+              style={[styles.genderButton, avatarGender === gender && styles.genderButtonActive]}
+            >
+              <Ionicons name={icon} size={17} color={avatarGender === gender ? colors.white : colors.primary} />
+              <Text style={[styles.genderText, avatarGender === gender && styles.genderTextActive]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
       {mode === 'friend' ? (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Arkadaş seç</Text>
@@ -149,7 +204,7 @@ export default function StudioScreen() {
                 contentContainerStyle={{ paddingHorizontal: spacing.md, paddingBottom: 10 }}
                 renderItem={({ item }) => (
                   <Pressable onPress={() => toggle(item, true)} style={styles.itemWrap}>
-                    <ItemCardFriend item={item} selected={inLook(item.id)} />
+                    <ItemCardFriend item={item} selected={inLook(item.id)} processing={processingItemId === item.id} />
                   </Pressable>
                 )}
               />
@@ -165,7 +220,7 @@ export default function StudioScreen() {
             contentContainerStyle={{ paddingHorizontal: spacing.md, paddingBottom: 10 }}
             renderItem={({ item }) => (
               <Pressable onPress={() => toggle(item, false)} style={styles.itemWrap}>
-                <ItemCardFriend item={item} selected={inLook(item.id)} />
+                <ItemCardFriend item={item} selected={inLook(item.id)} processing={processingItemId === item.id} />
               </Pressable>
             )}
           />
@@ -176,7 +231,7 @@ export default function StudioScreen() {
         <View style={styles.lookCard}>
           <SectionTitle title="Avatarında canlandır" />
           <View style={styles.avatarWrap}>
-            <Avatar3D look={look} avatarColor={profile?.avatar_color ?? '#D7A69E'} style={styles.avatar} />
+            <Avatar3D look={look} avatarColor={profile?.avatar_color ?? '#D7A69E'} gender={avatarGender} style={styles.avatar} />
           </View>
           <View style={styles.lookChips}>
             {look.map((item) => (
@@ -188,11 +243,14 @@ export default function StudioScreen() {
             ))}
           </View>
           <View style={styles.saveForm}>
-            <Text style={styles.label}>Kombin adı</Text>
-            <View style={styles.nameRow}>
-              <Text style={styles.input}>{outfitName || 'Kombin ismi…'}</Text>
-              <Pressable onPress={() => {}} style={styles.editName}><Ionicons name="create-outline" size={16} color={colors.primary} /></Pressable>
-            </View>
+            <TextField
+              label="Kombin adı"
+              value={outfitName}
+              onChangeText={setOutfitName}
+              placeholder="Örn. Ofise pistachio"
+              maxLength={60}
+              returnKeyType="done"
+            />
             <View style={styles.visibilityRow}>
               <Switch value={isPublic} onValueChange={setIsPublic} trackColor={{ true: colors.rose, false: colors.line }} thumbColor={colors.white} />
               <Text style={styles.visibilityText}>Kayıtlı kombinleri genel görünür yap</Text>
@@ -207,7 +265,7 @@ export default function StudioScreen() {
   );
 }
 
-function ItemCardFriend({ item, selected }: { item: WardrobeItem; selected?: boolean }) {
+function ItemCardFriend({ item, selected, processing }: { item: WardrobeItem; selected?: boolean; processing?: boolean }) {
   return (
     <View style={styles.itemCardWrap}>
       <View style={[styles.itemImageWrap, selected && styles.itemImageSelected]}>
@@ -218,7 +276,9 @@ function ItemCardFriend({ item, selected }: { item: WardrobeItem; selected?: boo
             <Ionicons name="shirt-outline" size={22} color="rgba(48,35,41,0.4)" />
           </View>
         )}
-        {selected ? <View style={styles.selectedBadge}><Ionicons name="checkmark" size={14} color={colors.white} /></View> : null}
+        {processing ? (
+          <View style={styles.processingBadge}><ActivityIndicator size="small" color={colors.white} /></View>
+        ) : selected ? <View style={styles.selectedBadge}><Ionicons name="checkmark" size={14} color={colors.white} /></View> : null}
         {item.owner_name ? <View style={styles.ownerBadge}><Text style={styles.ownerBadgeText}>{item.owner_name}</Text></View> : null}
       </View>
       <Text numberOfLines={1} style={styles.itemName}>{item.name}</Text>
@@ -237,6 +297,14 @@ const styles = StyleSheet.create({
   modeButtonActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   modeText: { fontFamily: fonts.medium, fontSize: 13, color: colors.muted },
   modeTextActive: { color: colors.white },
+  avatarPicker: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  avatarPickerTitle: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
+  avatarPickerText: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 16, color: colors.muted, marginTop: 3 },
+  genderRow: { flexDirection: 'row', gap: 7 },
+  genderButton: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 9, borderRadius: radius.full, backgroundColor: colors.blush },
+  genderButtonActive: { backgroundColor: colors.primary },
+  genderText: { fontFamily: fonts.medium, fontSize: 12, color: colors.primary },
+  genderTextActive: { color: colors.white },
   section: { gap: 10 },
   sectionTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
   friendsRow: { gap: 9, paddingRight: 10 },
@@ -254,6 +322,7 @@ const styles = StyleSheet.create({
   itemImageSelected: { borderColor: colors.primary, borderWidth: 2 },
   itemImage: { width: '100%', height: '100%' },
   selectedBadge: { position: 'absolute', right: 8, top: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  processingBadge: { position: 'absolute', right: 8, top: 8, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   ownerBadge: { position: 'absolute', left: 7, bottom: 7, backgroundColor: 'rgba(255,255,255,0.9)', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 4 },
   ownerBadgeText: { fontFamily: fonts.medium, fontSize: 9, color: colors.primaryDark },
   itemName: { fontFamily: fonts.semibold, fontSize: 12, color: colors.ink, marginTop: 8 },

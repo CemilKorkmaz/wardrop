@@ -1,6 +1,7 @@
 import { useWardrobe } from '@/context/WardrobeContext';
 import { Button, SectionTitle, TextField } from '@/components/ui';
-import { useEffect, useState } from 'react';
+import ProfileAvatar from '@/components/ProfileAvatar';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,27 +17,95 @@ const TABS: { key: 'friends' | 'incoming' | 'outgoing'; label: string }[] = [
 
 export default function FriendsScreen() {
   const wardrobe = useWardrobe();
-  const { friends, incomingRequests, outgoingRequests, searchProfiles, sendFriendRequest, respondFriendRequest, removeFriend } = wardrobe;
+  const { friends, incomingRequests, outgoingRequests, searchProfiles, sendFriendRequest, respondFriendRequest, removeFriend, isGuest } = wardrobe;
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ q?: string }>();
   const [active, setActive] = useState<'friends' | 'incoming' | 'outgoing'>('friends');
   const [query, setQuery] = useState(params.q ?? '');
   const [results, setResults] = useState<Profile[]>([]);
   const [searching, setSearching] = useState(false);
+  const [requestingId, setRequestingId] = useState<string | null>(null);
+
+  const friendIds = useMemo(() => new Set(friends.map((friend) => friend.id)), [friends]);
+  const outgoingByProfile = useMemo(() => new Map(outgoingRequests.map((request) => [request.addressee_id, request])), [outgoingRequests]);
+  const incomingByProfile = useMemo(() => new Map(incomingRequests.map((request) => [request.requester_id, request])), [incomingRequests]);
 
   useEffect(() => {
-    if (query.trim().length >= 2) runSearch();
-  }, [query]);
+    if (isGuest) return;
+    const clean = query.trim();
+    if (clean.length < 2) {
+      setResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void runSearch();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [query, isGuest]);
 
   async function runSearch() {
+    const clean = query.trim();
+    if (clean.length < 2) {
+      setResults([]);
+      return;
+    }
     setSearching(true);
-    try { setResults(await searchProfiles(query)); } catch { setResults([]); } finally { setSearching(false); }
+    try {
+      setResults(await searchProfiles(clean));
+    } catch {
+      setResults([]);
+    } finally {
+      setSearching(false);
+    }
   }
 
   async function onSearch() {
     if (query.trim().length < 2) return;
-    runSearch();
     setActive('friends');
+    await runSearch();
+  }
+
+  async function addFriend(profile: Profile) {
+    setRequestingId(profile.id);
+    try {
+      await sendFriendRequest(profile);
+      Alert.alert('İstek gönderildi', `${profile.display_name} arkadaşlık isteğini kabul edince dolaplarınızı görebilirsiniz.`);
+    } catch (error: any) {
+      Alert.alert('Arkadaş eklenemedi', error?.message ?? 'Lütfen tekrar dene.');
+    } finally {
+      setRequestingId(null);
+    }
+  }
+
+  async function acceptRequest(id: string) {
+    try {
+      await respondFriendRequest(id, true);
+      Alert.alert('Arkadaş eklendi', 'Artık birbirinizin genel dolabını görebilirsiniz.');
+    } catch (error: any) {
+      Alert.alert('İstek yanıtlanamadı', error?.message ?? 'Lütfen tekrar dene.');
+    }
+  }
+
+  function searchAction(profile: Profile) {
+    if (friendIds.has(profile.id)) {
+      return <Text style={styles.statusBadge}>Arkadaşsınız</Text>;
+    }
+    const incoming = incomingByProfile.get(profile.id);
+    if (incoming) {
+      return <Button title="Kabul et" onPress={() => acceptRequest(incoming.id)} variant="secondary" style={styles.resultButton} />;
+    }
+    if (outgoingByProfile.has(profile.id)) {
+      return <Text style={styles.statusBadge}>İstek gönderildi</Text>;
+    }
+    return (
+      <Button
+        title="Ekle"
+        onPress={() => addFriend(profile)}
+        loading={requestingId === profile.id}
+        variant="secondary"
+        style={styles.resultButton}
+      />
+    );
   }
 
   return (
@@ -47,7 +116,7 @@ export default function FriendsScreen() {
     >
       <View style={styles.headerRow}>
         <Text style={styles.title}>Arkadaşlar</Text>
-        <Text style={styles.subtitle}>Arkadaşların dolabına göz at ve parçaları dene</Text>
+        <Text style={styles.subtitle}>Arkadaşlarının dolabına göz at ve parçaları dene</Text>
       </View>
 
       <View style={styles.tabsWrap}>
@@ -60,32 +129,51 @@ export default function FriendsScreen() {
 
       {active === 'friends' ? (
         <>
-          <View style={styles.searchRow}>
-            <TextField value={query} onChangeText={setQuery} placeholder="İsim veya kullanıcı adı ara…" />
-            <Button title="Ara" onPress={onSearch} loading={searching} variant="secondary" />
-          </View>
-          {results.length > 0 ? (
+          {isGuest ? (
+            <View style={styles.guestNotice}>
+              <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
+              <Text style={styles.guestNoticeText}>Arkadaş aramak ve istek göndermek için hesapla giriş yapmalısın.</Text>
+            </View>
+          ) : (
             <>
-              <SectionTitle title={`Sonuçlar (${results.length})`} />
-              <FlatList
-                data={results}
-                keyExtractor={(p) => p.id}
-                contentContainerStyle={{ paddingHorizontal: spacing.md }}
-                renderItem={({ item }) => (
-                  <Pressable style={styles.resultRow}>
-                    <View style={styles.resultAvatar}><Ionicons name="person-circle-outline" size={34} color={colors.muted} /></View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.resultName}>{item.display_name}</Text>
-                      <Text style={styles.resultHandle}>@{item.username}</Text>
-                    </View>
-                    <Button title="Ekle" onPress={() => sendFriendRequest(item)} variant="secondary" style={styles.resultButton} />
-                  </Pressable>
-                )}
-              />
+              <View style={styles.searchRow}>
+                <View style={styles.searchField}>
+                  <TextField
+                    value={query}
+                    onChangeText={setQuery}
+                    placeholder="İsim veya kullanıcı adı ara…"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="search"
+                    onSubmitEditing={onSearch}
+                  />
+                </View>
+                <Button title="Ara" onPress={onSearch} loading={searching} variant="secondary" style={styles.searchButton} />
+              </View>
+              {results.length > 0 ? (
+                <>
+                  <SectionTitle title={`Sonuçlar (${results.length})`} />
+                  <FlatList
+                    data={results}
+                    keyExtractor={(p) => p.id}
+                    contentContainerStyle={{ paddingHorizontal: spacing.md }}
+                    renderItem={({ item }) => (
+                      <View style={styles.resultRow}>
+                        <ProfileAvatar uri={item.avatar_url} color={item.avatar_color} name={item.display_name} size={44} />
+                        <View style={styles.rowText}>
+                          <Text numberOfLines={1} style={styles.resultName}>{item.display_name}</Text>
+                          <Text numberOfLines={1} style={styles.resultHandle}>@{item.username}</Text>
+                        </View>
+                        {searchAction(item)}
+                      </View>
+                    )}
+                  />
+                </>
+              ) : query.trim().length >= 2 && !searching ? (
+                <View style={styles.empty}><Text style={styles.emptyText}>Arama sonucu yok.</Text></View>
+              ) : null}
             </>
-          ) : searching ? (
-            <View style={styles.empty}><Text style={styles.emptyText}>Arama sonucu yok.</Text></View>
-          ) : null}
+          )}
           <SectionTitle title={`Arkadaşlarım (${friends.length})`} />
           {friends.length === 0 ? (
             <EmptyBlock icon="people-outline" text="Henüz arkadaşın yok. Yukarıdan ara ve arkadaşlık isteği gönder." />
@@ -95,16 +183,16 @@ export default function FriendsScreen() {
               keyExtractor={(p) => p.id}
               contentContainerStyle={{ paddingHorizontal: spacing.md }}
               renderItem={({ item }) => (
-                <Pressable style={styles.friendRow}>
-                  <View style={[styles.friendAvatar, { backgroundColor: item.avatar_color }]} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.friendName}>{item.display_name}</Text>
-                    <Text style={styles.friendHandle}>@{item.username}</Text>
+                <View style={styles.friendRow}>
+                  <ProfileAvatar uri={item.avatar_url} color={item.avatar_color} name={item.display_name} size={44} />
+                  <View style={styles.rowText}>
+                    <Text numberOfLines={1} style={styles.friendName}>{item.display_name}</Text>
+                    <Text numberOfLines={1} style={styles.friendHandle}>@{item.username}</Text>
                   </View>
                   <View style={styles.friendActions}>
-                    <Button title="Dolabına git" onPress={() => router.push(`/(tabs)/friend-wardrobe/${item.id}`)} variant="secondary" />
+                    <Button title="Dolabına git" onPress={() => router.push(`/friend/${item.id}`)} variant="secondary" style={styles.friendButton} />
                   </View>
-                </Pressable>
+                </View>
               )}
             />
           )}
@@ -122,17 +210,17 @@ export default function FriendsScreen() {
               renderItem={({ item }) => {
                 const profile = item.profile;
                 return (
-                  <Pressable style={styles.requestRow}>
-                    <View style={[styles.friendAvatar, { backgroundColor: profile?.avatar_color ?? colors.blush }]} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.friendName}>{profile?.display_name || 'Kullanıcı'}</Text>
-                      <Text style={styles.friendHandle}>@{profile?.username}</Text>
+                  <View style={styles.requestRow}>
+                    <ProfileAvatar uri={profile?.avatar_url} color={profile?.avatar_color} name={profile?.display_name} size={44} />
+                    <View style={styles.rowText}>
+                      <Text numberOfLines={1} style={styles.friendName}>{profile?.display_name || 'Kullanıcı'}</Text>
+                      <Text numberOfLines={1} style={styles.friendHandle}>@{profile?.username}</Text>
                     </View>
                     <View style={styles.respondWrap}>
-                      <Button title="Kabul et" onPress={() => respondFriendRequest(item.id, true)} variant="secondary" style={styles.respondButton} />
+                      <Button title="Kabul et" onPress={() => acceptRequest(item.id)} variant="secondary" style={styles.respondButton} />
                       <Button title="Red et" onPress={() => respondFriendRequest(item.id, false)} variant="ghost" style={styles.respondButton} />
                     </View>
-                  </Pressable>
+                  </View>
                 );
               }}
             />
@@ -151,14 +239,14 @@ export default function FriendsScreen() {
               renderItem={({ item }) => {
                 const profile = item.profile;
                 return (
-                  <Pressable style={styles.requestRow}>
-                    <View style={[styles.friendAvatar, { backgroundColor: profile?.avatar_color ?? colors.blush }]} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.friendName}>{profile?.display_name || 'Kullanıcı'}</Text>
-                      <Text style={styles.friendHandle}>@{profile?.username} · {item.status}</Text>
+                  <View style={styles.requestRow}>
+                    <ProfileAvatar uri={profile?.avatar_url} color={profile?.avatar_color} name={profile?.display_name} size={44} />
+                    <View style={styles.rowText}>
+                      <Text numberOfLines={1} style={styles.friendName}>{profile?.display_name || 'Kullanıcı'}</Text>
+                      <Text numberOfLines={1} style={styles.friendHandle}>@{profile?.username} · Bekliyor</Text>
                     </View>
                     <Button title="Geri al" onPress={() => removeFriend(profile?.id ?? item.addressee_id)} variant="ghost" style={styles.respondButton} />
-                  </Pressable>
+                  </View>
                 );
               }}
             />
@@ -170,8 +258,6 @@ export default function FriendsScreen() {
     </ScrollView>
   );
 }
-
-
 
 function EmptyBlock({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
   return (
@@ -192,20 +278,25 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   tabText: { fontFamily: fonts.medium, fontSize: 13, color: colors.muted },
   tabTextActive: { color: colors.white },
-  searchRow: { flexDirection: 'row', gap: 9, marginBottom: 4 },
+  guestNotice: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 13, borderRadius: radius.md, backgroundColor: colors.blush },
+  guestNoticeText: { flex: 1, fontFamily: fonts.medium, fontSize: 12, lineHeight: 18, color: colors.primaryDark },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 4 },
+  searchField: { flex: 1, minWidth: 0 },
+  searchButton: { width: 76, minHeight: 52, paddingHorizontal: 0, flexShrink: 0 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
-  resultAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.blush, alignItems: 'center', justifyContent: 'center' },
+  rowText: { flex: 1, minWidth: 0 },
   resultName: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
   resultHandle: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
-  resultButton: { paddingHorizontal: 14, minHeight: 36, borderRadius: radius.full },
+  resultButton: { minWidth: 76, paddingHorizontal: 14, minHeight: 38, borderRadius: radius.full, flexShrink: 0 },
+  statusBadge: { maxWidth: 104, fontFamily: fonts.medium, fontSize: 11, lineHeight: 16, color: colors.muted, textAlign: 'right' },
   friendRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
-  friendAvatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   friendName: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
   friendHandle: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
-  friendActions: { gap: 6 },
+  friendActions: { flexShrink: 0 },
+  friendButton: { minHeight: 38, paddingHorizontal: 13, borderRadius: radius.full },
   requestRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
-  respondWrap: { gap: 6 },
-  respondButton: { flex: 1, paddingHorizontal: 12, minHeight: 34, borderRadius: radius.full },
+  respondWrap: { gap: 6, flexShrink: 0 },
+  respondButton: { minWidth: 82, paddingHorizontal: 12, minHeight: 34, borderRadius: radius.full },
   empty: { alignItems: 'center', paddingVertical: 40 },
   emptyText: { color: colors.muted, fontFamily: fonts.medium, fontSize: 13 },
 });

@@ -1,5 +1,6 @@
 export type Category = 'top' | 'bottom' | 'dress' | 'outerwear' | 'shoes' | 'bag' | 'accessory';
 export type ItemSource = 'photo' | 'gallery' | 'barcode' | 'link' | 'demo';
+export type AvatarGender = 'female' | 'male';
 
 export interface Profile {
   id: string;
@@ -7,6 +8,7 @@ export interface Profile {
   display_name: string;
   bio: string;
   avatar_color: string;
+  avatar_url?: string | null;
   closet_public: boolean;
   created_at?: string;
 }
@@ -21,6 +23,7 @@ export interface WardrobeItem {
   image_path?: string | null;
   image_url?: string | null;
   remote_image_url?: string | null;
+  image_processed?: boolean;
   notes: string;
   is_public: boolean;
   source: ItemSource;
@@ -38,6 +41,7 @@ export interface LookItem {
   color: string;
   image_url?: string | null;
   image_path?: string | null;
+  image_processed?: boolean;
   is_borrowed?: boolean;
 }
 
