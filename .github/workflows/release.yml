@@ -64,8 +64,8 @@ jobs:
       - name: Build release APK
         working-directory: android
         run: |
+          set -o pipefail
           ./gradlew :app:assembleRelease --stacktrace --info 2>&1 | tee build.log
-          echo "=== EXIT: ${PIPESTATUS[0]} ==="
 
       - name: Upload build log (diagnostic)
         if: always()
