@@ -2,6 +2,11 @@ name: Convert Core ML model
 
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/8ab28b77-wardrop]
+    paths:
+      - .github/workflows/convert-coreml.yml
+      - modules/wardrop-tryon/android/src/main/assets/selfie_multiclass_256x256.onnx
 
 permissions:
   contents: write
