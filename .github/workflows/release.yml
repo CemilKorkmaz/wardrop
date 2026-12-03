@@ -6,7 +6,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
@@ -23,18 +23,18 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps
 
       - name: Generate native Android project (Expo prebuild)
         run: npx expo prebuild --platform android --non-interactive
 
       - name: Install Java (JDK 17)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: 17
 
-      - name: Create throwaway release keystore and Gradle signing properties
+      - name: Create release keystore
         run: |
           keytool -genkeypair -v \
             -keystore upload-keystore.jks \
@@ -44,18 +44,39 @@ jobs:
             -storepass wardrop123 \
             -keypass wardrop123 \
             -dname "CN=Wardrop App"
-          echo "RELEASE_STOREFILE=$PWD/upload-keystore.jks" >> android/gradle.properties
-          echo "RELEASE_STORE_PASSWORD=wardrop123" >> android/gradle.properties
-          echo "RELEASE_KEY_ALIAS=wardrop" >> android/gradle.properties
-          echo "RELEASE_KEY_PASSWORD=wardrop123" >> android/gradle.properties
+          cp upload-keystore.jks android/app/upload-keystore.jks
+          echo "org.gradle.jvmargs=-Xmx3g" >> android/gradle.properties
+          echo "org.gradle.daemon=false" >> android/gradle.properties
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee build.log
 
-      - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Create GitHub Release and upload APK
+        uses: softprops/action-gh-release@v2
+        if: success()
         with:
-          name: wardrop-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-          retention-days: 30
+          tag_name: v1.0.0
+          name: Wardrop v1.0.0
+          body: |
+            Wardrop dijital dolap uygulaması — ilk sürüm.
+
+            Kurulum:
+            1. app-release.apk dosyasını indirin
+            2. Telefonunuza aktarın ve kurun
+            3. Ayarlar > Güvenlik/Gizlilik > 'Bilinmeyen kaynaklardan kurulum' iznini etkinleştirin
+
+            Özellikler:
+            - Kıyafet ve ayakkabı ekleme (fotoğraf, galeri, barkod, mağaza bağlantısı)
+            - Stilize 3D avatar üzerinde kombin deneme
+            - Arkadaşlık, arkadaş dolabı görüntüleme ve ödünç istekleri
+            - Kayıtlı kombinler ve profil yönetimi
+            - Misafir modu (hesap açmadan keşfet)
+
+            Not: Test/debug imzasıyla oluşturulmuştur.
+          files: android/app/build/outputs/apk/release/app-release.apk
+          draft: false
+          prerelease: false
