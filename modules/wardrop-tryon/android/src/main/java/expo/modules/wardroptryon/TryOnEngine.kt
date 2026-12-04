@@ -60,6 +60,7 @@ private class BodyModel(base: Mat) {
   val centerX: Int
   private val fullSpans = arrayOfNulls<IntArray>(height)
   private val torsoSpans = arrayOfNulls<IntArray>(height)
+  private val lowerSpans = arrayOfNulls<IntArray>(height)
 
   init {
     val alpha = Mat()
@@ -105,6 +106,16 @@ private class BodyModel(base: Mat) {
       val containing = runs.firstOrNull { centerX in it[0]..it[1] }
       val nearest = runs.minByOrNull { minOf(kotlin.math.abs(it[0] - centerX), kotlin.math.abs(it[1] - centerX)) }
       torsoSpans[y] = containing ?: nearest ?: full
+      // Aşağı giyim ve elbiselerde diz/bacak bölgesinde merkez iki bacağın
+      // arasına düşer. Tek bacağı seçmek yerine merkeze en yakın sol ve sağ
+      // bacağı birleştir; böylece alt giyim iki bacağa da uygulanır.
+      val left = runs.filter { it[1] < centerX }.maxByOrNull { it[1] }
+      val right = runs.filter { it[0] > centerX }.minByOrNull { it[0] }
+      lowerSpans[y] = when {
+        containing != null -> containing
+        left != null && right != null -> intArrayOf(left[0], right[1])
+        else -> torsoSpans[y]
+      }
     }
     alpha.release()
   }
@@ -127,6 +138,16 @@ private class BodyModel(base: Mat) {
       if (clamped + d < height) torsoSpans[clamped + d]?.let { return it }
     }
     return fullSpan(clamped)
+  }
+
+  fun lowerSpan(y: Int): IntArray {
+    val clamped = y.coerceIn(0, height - 1)
+    lowerSpans[clamped]?.let { return it }
+    for (d in 1 until height) {
+      if (clamped - d >= 0) lowerSpans[clamped - d]?.let { return it }
+      if (clamped + d < height) lowerSpans[clamped + d]?.let { return it }
+    }
+    return torsoSpan(clamped)
   }
 }
 
@@ -470,12 +491,12 @@ class TryOnEngine(private val context: Context) {
       val v = (y - top) / (bottom - top)
       if (v < -0.03 || v > 1.03) continue
       val vc = v.coerceIn(0.0, 1.0)
-      val torso = body.torsoSpan(y)
+      val torso = if (category == "bottom" || category == "dress") body.lowerSpan(y) else body.torsoSpan(y)
       val full = body.fullSpan(y)
       val torsoHalf = max(8.0, (torso[1] - torso[0]) / 2.0)
       val fullHalf = max(torsoHalf, (full[1] - full[0]) / 2.0)
       val half = when (category) {
-        "bottom" -> torsoHalf * if (vc < 0.4) 1.06 else 0.88
+        "bottom" -> torsoHalf * if (vc < 0.4) 1.06 else 0.96
         "dress" -> if (vc < 0.4) torsoHalf * 1.08 else torsoHalf * (1.08 + 0.65 * (vc - 0.4) / 0.6)
         else -> if (vc < 0.34) torsoHalf * 1.10 + (fullHalf - torsoHalf) * 0.28 * (1.0 - vc / 0.34)
         else torsoHalf * (1.07 + 0.02 * kotlin.math.sin(vc * Math.PI))

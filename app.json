@@ -3,7 +3,7 @@
     "name": "Wardrop",
     "slug": "wardrop",
     "scheme": "wardrop",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -31,7 +31,10 @@
         "expo-media-library",
         {
           "photosPermission": "Kıyafet fotoğraflarını seçmek ve giydirme sonuçlarını kaydetmek için fotoğraf erişimi gerekiyor.",
-          "savePhotosPermission": "Giydirme sonuçlarını galerine kaydetmek için fotoğraf erişimi gerekiyor."
+          "savePhotosPermission": "Giydirme sonuçlarını galerine kaydetmek için fotoğraf erişimi gerekiyor.",
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ],
       "./plugins/withTryOnAndroid"

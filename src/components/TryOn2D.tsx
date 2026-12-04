@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Asset } from 'expo-asset';
 import * as MediaLibrary from 'expo-media-library';
@@ -100,15 +100,22 @@ export default function TryOn2D({
     if (!resultUri) return;
     setSaving(true);
     try {
-      const permission = await MediaLibrary.requestPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert('İzin gerekli', 'Sonucu galerine kaydetmek için fotoğraf izni vermelisin.');
-        return;
+      // Android 13+ MediaStore'a görsel eklemek için depolama/müzik izni
+      // istemez. Eski Android sürümlerinde yalnızca yazma izni iste; böylece
+      // kullanıcıdan gereksiz yere müzik veya tüm galeri erişimi istenmez.
+      const needsLegacyPermission = Platform.OS !== 'android' || Number(Platform.Version) < 33;
+      if (needsLegacyPermission) {
+        const permission = await MediaLibrary.requestPermissionsAsync(true);
+        if (!permission.granted) {
+          Alert.alert('İzin gerekli', 'Sonucu galerine kaydetmek için fotoğraf ekleme izni vermelisin.');
+          return;
+        }
       }
       await MediaLibrary.saveToLibraryAsync(resultUri);
       Alert.alert('Kaydedildi', 'Giydirilmiş manken fotoğraf galerine kaydedildi.');
-    } catch {
-      Alert.alert('Kaydedilemedi', 'Sonuç galeriye kaydedilemedi. Lütfen tekrar dene.');
+    } catch (error: any) {
+      const detail = typeof error?.message === 'string' ? `\n${error.message}` : '';
+      Alert.alert('Kaydedilemedi', `Sonuç galeriye kaydedilemedi. Lütfen tekrar dene.${detail}`);
     } finally {
       setSaving(false);
     }
