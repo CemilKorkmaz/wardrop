@@ -1,0 +1,35 @@
+name: Verify release APK contents
+
+on:
+  push:
+    branches: [arena/8ab28b77-wardrop]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download v1.1.2 -R CemilKorkmaz/wardrop -p '*.apk' -D /tmp
+      - name: Inspect APK
+        run: |
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort | tail -1)
+          {
+            echo '### media permissions'
+            "$AAPT2" dump permissions /tmp/app-release.apk 2>&1 | grep -i 'READ_MEDIA\|WRITE_EXTERNAL' || true
+            echo '### embedded mannequin assets'
+            unzip -l /tmp/app-release.apk | grep 'assets/mannequin' || true
+            echo '### compiled drawable resources'
+            "$AAPT2" dump resources /tmp/app-release.apk 2>&1 | grep 'drawable/src_assets_mannequin' || true
+          } > /tmp/verify.md
+      - name: Publish verification
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          { echo "Release v1.1.2 APK verification (run ${{ github.run_id }})."; echo; cat /tmp/verify.md; } > /tmp/issue.md
+          gh issue create -R CemilKorkmaz/wardrop --title "v1.1.2 APK verification ${{ github.run_id }}" --body-file /tmp/issue.md
